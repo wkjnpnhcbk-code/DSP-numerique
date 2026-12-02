@@ -370,6 +370,23 @@ details.objd>summary{cursor:pointer;font-weight:700;color:var(--teal);padding:8p
 #synPage .sy-ph{display:grid;grid-template-columns:1fr 1fr;gap:14px}#synPage .sy-ph figure{margin:0}#synPage .sy-ph img{width:100%;border:1px solid var(--line);border-radius:6px;display:block;-webkit-touch-callout:default}
 #synPage .sy-ph figcaption{font-size:12px;color:#555b85;margin-top:3px;word-break:break-all}
 @media (max-width:760px){#synPage .sy-ph{grid-template-columns:1fr}}
+#synPage .sy-miss{color:#8a5a1c}
+#synPage .sy-sh{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#synPage .sy-cc{border:1px solid var(--line);border-radius:4px}
+#synPage .sy-crow{display:block;padding:9px 10px;border-bottom:1px solid var(--line);break-inside:avoid;--c:#8a5a1c}
+#synPage .sy-crow:last-child{border-bottom:0}
+#synPage .sy-crow.sy-ok{--c:#1d8a52}#synPage .sy-crow.sy-no{--c:#c8202b}#synPage .sy-crow.sy-wa{--c:#8a5a1c}
+#synPage .sy-dot{display:inline-block;width:13px;height:13px;border-radius:50%;background:var(--c);margin-top:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#synPage .sy-head>b{color:var(--navy)}#synPage .sy-head>b i{font-style:normal;color:var(--c)}
+#synPage .sy-top{display:flex;justify-content:space-between;align-items:baseline;gap:14px}#synPage .sy-l1{font-weight:600}#synPage .sy-prix{font-weight:700;color:var(--navy);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;align-items:flex-end}#synPage .sy-rest{font-size:13.5px;color:#555b85}
+#synPage .sy-pret+.sy-pret{margin-top:7px;padding-top:7px;border-top:1px dashed var(--line)}
+#synPage .sy-head{display:flex;align-items:baseline;gap:10px}#synPage .sy-head .sy-dot{align-self:center;margin:0;flex:none}#synPage .sy-hp{margin-left:auto;font-weight:700;color:var(--navy);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right;display:flex;flex-direction:column;align-items:flex-end}#synPage .sy-an{font-size:12px;font-weight:400;font-style:italic;color:#555b85}#synPage .sy-cinfo,#synPage .sy-pz{margin-left:23px;margin-top:3px}#synPage .sy-pz{display:block;font-size:13px;color:#555b85}
+#synPage .sy-leg{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12.5px;color:#555b85;padding:6px 10px}
+#synPage .sy-leg span{display:flex;align-items:center;gap:6px}#synPage .sy-leg .sy-dot{margin:0;width:10px;height:10px}
+#synPage .sy-pc{list-style:none;margin:0 0 10px;padding:0}
+#synPage .sy-pc li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #eef0f5;break-inside:avoid}
+#synPage .sy-pc b{color:var(--navy);font-size:15px}#synPage .sy-pc small{display:block;color:#555b85;font-size:13px}
+#synPage .sy-cb{flex:none;width:18px;height:18px;border:2px solid var(--navy);margin-top:2px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--green);background:#fff}
 </style>
 </head>
 <body>
@@ -749,6 +766,104 @@ add(1,"2.1","Carrière et revenus",{
      <div class="g2">${F(w+".rmob","Revenus mobiliers",{money:true,u:"€ / an"})}${F(w+".raut","Autres revenus",{money:true,u:"€ / an"})}</div>
      ${C("revfoyer","Revenus du foyer")}${w==="v"?`<div class="g3">${SEL("tmi","TMI du foyer",["0 %","11 %","30 %","41 %","45 %"],{hint:"Sert au calcul de l'économie d'impôt (5.2)"})}${F("ec","Votre expert-comptable")}${F("ecTel","Téléphone",{mode:"tel"})}</div>`:""}`; })())+'</div>'; }});
 
+/* questions Oui / Non par garantie (2.2) — v1.1.0 */
+const GQ_DEF=[["prev","Prévoyance","arrêt de travail, invalidité, décès","Prévoyance"],["sante","Mutuelle santé","complémentaire santé","Santé"],["gav","Accidents de la vie","GAV","Accidents de la vie"],["ret","Retraite","PER, Madelin retraite…","Retraite (PER, Madelin…)"],["dep","Dépendance","perte d'autonomie","Dépendance"],["obs","Obsèques","contrat obsèques","Obsèques"]];
+function gqVal(w,k){ const d=GQ_DEF.find(x=>x[0]===k); const a=((S.gq||{})[w]||{})[k]; if(a) return a; return (S.contrats||[]).some(c=>c.type===d[3]&&(c.assure||"v")===w)?"Oui":""; }
+const GQ_ITEM=(i,body)=>{ const it=S.contrats[i], pth="contrats."+i; return `<div class="item" style="margin:4px 0 10px 18px"><button class="ih" data-open="${pth}"><span><b>${esc(it.nom||it.type)}${hasConj()?" · "+esc(nm(it.assure||"v")):""}</b><small>${esc([it.cie,it.cotis?eur(it.cotis)+" / mois":""].filter(Boolean).join(" · ")||"à compléter")}</small></span><span class="s num" data-c="sum:${pth}"></span><span class="x" aria-hidden="true">${it.open?"▴":"▾"}</span></button>${it.open?`<div class="ib">${body(pth,it,i)}<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><button data-open="${pth}" style="border:1.5px solid var(--navy);color:var(--navy);font-weight:700;padding:10px 18px">✓ Terminé</button><button data-add="contrats" data-type="${esc(it.type)}" style="color:var(--teal);font-weight:700">+ un autre contrat ${esc(it.type.toLowerCase())}</button><button data-del="${pth}" style="color:var(--red);font-weight:700;margin-left:auto">Supprimer</button></div></div>`:""}</div>`; };
+function GQ(body){ const ws=WS(), miss=GQ_DEF.reduce((n,d)=>n+ws.filter(w=>!gqVal(w,d[0])).length,0), C=S.contrats||[];
+  return `<div class="lab">Avez-vous un contrat… ? <span style="font-weight:400;color:${miss?"#8a5a1c":"var(--green)"}">${miss?miss+" sans réponse":"tout est répondu ✓"}</span></div>`+HD2()+GQ_DEF.map(([k,t,s,type])=>`<div class="qa2 ${hasConj()?"":"one"}"><span><b>${t}</b><br><small style="color:#6b6bb0">${s}</small></span>${ws.map(w=>`<div class="pills">${["Oui","Non"].map(x=>`<button data-gq="${w}.${k}" data-v="${x}" aria-pressed="${gqVal(w,k)===x}" ${x==="Non"&&gqVal(w,k)==="Non"?'style="background:var(--red);border-color:var(--red)"':""}>${x}</button>`).join("")}</div>`).join("")}</div>`
+    +C.map((c,i)=>[c,i]).filter(([c])=>c.type===type&&ws.includes(c.assure||"v")).map(([c,i])=>GQ_ITEM(i,body)).join("")).join(""); }
+const GQ_TYPES=()=>GQ_DEF.map(d=>d[3]);
+function GQ_AUTRES(body){ const C=S.contrats||[], T=GQ_TYPES(), L=C.map((c,i)=>[c,i]).filter(([c])=>!T.includes(c.type));
+  return `<div class="lab" style="margin-top:14px">Autres contrats</div>${L.map(([c,i])=>GQ_ITEM(i,body)).join("")}<div class="add">${["Études des enfants","Protection juridique"].map(t=>`<button data-add="contrats" data-type="${t}">+ ${t}</button>`).join("")}</div>`; }
+/* synthèse : contrats en place et pièces — v1.1.0 */
+function synName(){ return WS().map(w=>[S[w].nom,S[w].prenom].filter(Boolean).join(" ")).filter(Boolean).join(" et ")||dosName(S); }
+function contratsHTML(){
+  const MS='<span class="sy-miss">à compléter</span>', E=v=>v==null||String(v).trim()==="", M=v=>eur(Number(v));
+  const who=c=>hasConj()&&c.assure?" · "+esc(nm(c.assure)):"";
+  const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+  const row=(st,t,lab,inner,pz,hpX)=>{ let hp=""; const nb=(inner.match(/class="sy-pret"/g)||[]).length;
+    if(nb===1){ const m=inner.match(/<div class="sy-prix">([\s\S]*?)<\/div>/); if(m){ hp=m[1]; inner=inner.replace(m[0],""); } }
+    else if(nb>1&&!hpX){ const P=[]; inner=inner.replace(/<div class="sy-prix">([\s\S]*?)<\/div>/g,(x,p)=>{ P.push(p); return `<div class="sy-rest">${p}</div>`; });
+      if(P.length){ const miss=P.some(p=>/sy-miss/.test(p)), lab=(P[0].match(/^([^:<]+):/)||[])[1];
+        const tot=P.reduce((s,p)=>s+(Number(p.replace(/<[^>]+>/g,"").replace(/[^\d]/g,""))||0),0);
+        hp=miss?(lab?lab.trim()+"s : ":"")+MS:(lab?"Total : ":"")+eur(tot)+" / mois"; } }
+    if(hpX) hp=hpX;
+    let an=""; if(hp&&/\/ mois/.test(hp)&&!/sy-miss/.test(hp)){ const v=Number(hp.replace(/<[^>]+>/g,"").split("/")[0].replace(/[^\d]/g,"")); if(v) an=`<small class="sy-an">soit ${eur(v*12)} / an</small>`; }
+    return `<div class="sy-crow sy-${st}"><div class="sy-head"><span class="sy-dot"></span><b>${t} <i>(${lab})</i></b>${hp?`<span class="sy-hp"><span>${hp}</span>${an}</span>`:""}</div><div class="sy-cinfo">${inner}</div>${pz?`<span class="sy-pz">À demander : ${pz}</span>`:""}</div>`; };
+  const blk=(l1,prix,rest)=>`<div class="sy-pret"><div class="sy-top"><div class="sy-l1">${l1}</div>${prix?`<div class="sy-prix">${prix}</div>`:""}</div>${rest?`<div class="sy-rest">${rest}</div>`:""}</div>`;
+  const et=m=>m.length>1?m.slice(0,-1).join(", ")+" et "+m[m.length-1]:(m[0]||"");
+  const restTxt=(d,m)=>[d,m.length?cap(et(m))+" : "+MS:""].filter(Boolean).join(" — ");
+  const vm=String(S.adr||"").match(/\d{5}\s+(.+)$/), ville=vm?vm[1].trim():"";
+  const bienLab=b=>b.type==="Résidence principale"?"Résidence principale"+(ville?" ("+ville+")":""):(b.nom||b.type);
+  const ans=k=>{ if(!WS().some(w=>Object.keys((S.gq||{})[w]||{}).length)) return "non"; const a=WS().map(w=>gqVal(w,k)); return a.every(x=>x==="Non")?"non":a.some(x=>x==="Oui")?"oui":""; };
+  const none=(k,title)=>{ const a=ans(k); return a==="non"?row("no",title,"non",blk("Aucun contrat déclaré")):a==="oui"?row("wa",title,"oui",blk("Fiche du contrat : "+MS)):row("wa",title,"non renseigné",blk("Question non posée")); };
+  const R=[], ctr=S.contrats||[], biens=S.biens||[];
+  const cr=biens.filter(b=>b.cr==="Oui");
+  if(cr.length){ let inc=false; const multi=cr.length>1;
+    const inner=cr.map(b=>{ const d=[],m=[];
+      if(multi&&E(b.mens)) m.push("mensualité");
+      E(b.crd)?m.push("restant dû"):d.push("restant dû "+M(b.crd));
+      if(!E(b.cap)) d.push("emprunté "+M(b.cap));
+      E(b.taeg)?m.push("taux"):d.push("taux "+esc(b.taeg));
+      E(b.fin)?m.push("fin du prêt"):d.push("fin "+esc(b.fin));
+      if(b.adeType||!E(b.adv)) d.push(esc([b.adeType?"assurance : "+b.adeType.toLowerCase():"",!E(b.adv)?"décès "+nm("v")+" "+b.adv+" %":"",hasConj()&&!E(b.adc)?nm("c")+" "+b.adc+" %":""].filter(Boolean).join(" · "))); else m.push("assurance emprunteur");
+      if(b.invp) d.push("invalidité partielle : "+esc(b.invp.toLowerCase()));
+      if(m.length||E(b.org)||E(b.mens)) inc=true;
+      return blk((E(b.org)?'<span class="sy-miss">Banque à compléter</span>':esc(b.org))+" · "+esc(bienLab(b)),multi&&!E(b.mens)?M(b.mens)+" / mois"+`<small class="sy-an">soit ${M(Number(b.mens)*12)} / an</small>`:"",[d.length?cap(d.join(" · ")):"",m.length?"À compléter : "+et(m):""].filter(Boolean).map(x=>x.startsWith("À compléter")?'<span class="sy-miss">'+x+'</span>':x).join("<br>")); }).join("");
+    const allM=cr.every(b=>!E(b.mens)), tot=cr.reduce((s2,b)=>s2+(Number(b.mens)||0),0);
+    const hp=allM?(multi?"Total : ":"")+M(tot)+" / mois":(multi?"Mensualités : ":"Mensualité : ")+MS;
+    R.push(row(inc?"wa":"ok","Crédit immobilier","oui",inner,"offre de prêt et tableau d'amortissement daté",hp)); }
+  else if(biens.length&&biens.every(b=>b.cr==="Non")) R.push(row("no","Crédit immobilier","non",blk("Aucun crédit en cours")));
+  else R.push(row("wa","Crédit immobilier","non renseigné",blk(biens.length?"Question « crédit en cours » sans réponse":"Aucun bien immobilier renseigné")));
+  const gen=(types,title,pz,full)=>{ const cs=ctr.filter(c=>types.includes(c.type)); if(!cs.length) return null; let inc=false;
+    const inner=cs.map(c=>{ const f=full(c); if(f.m.length||E(c.cie)||E(c.effet)||E(c.cotis)) inc=true;
+      return blk((E(c.cie)?'<span class="sy-miss">Compagnie à compléter</span>':esc(c.cie))+(c.madelin==="Oui"?" · Madelin":"")+" · "+(E(c.effet)?'depuis <span class="sy-miss">à compléter</span>':"depuis le "+esc(c.effet))+who(c),E(c.cotis)?"Cotisation : "+MS:M(c.cotis)+" / mois",restTxt(f.d,f.m)); }).join("");
+    return row(inc?"wa":"ok",title,"oui",inner,pz); };
+  const simple=c=>({d:[!E(c.montant)?"Montant garanti "+M(c.montant):"",c.benef?"bénéficiaires : "+esc(c.benef):""].filter(Boolean).join(" · "),m:[]});
+  const prevFull=c=>{ const d=[],m=[];
+    E(c.capdc)?m.push("capital décès"):d.push("Capital décès "+M(c.capdc));
+    E(c.capinv)?m.push("capital invalidité"):d.push("capital invalidité "+M(c.capinv));
+    E(c.ij)?m.push("IJ"):d.push("IJ "+M(c.ij)+" / jour");
+    const ca=[c.carM&&"maladie "+c.carM,c.carA&&"accident "+c.carA,c.carH&&"hospi "+c.carH].filter(Boolean); ca.length?d.push("carences "+esc(ca.join(", "))):m.push("carences");
+    if(c.benef) d.push("bénéficiaires : "+esc(c.benef)); return {d:d.join(" · "),m}; };
+  R.push(gen(["Prévoyance"],"Prévoyance","conditions particulières, conditions générales, cotisation actuelle",prevFull)||none("prev","Prévoyance"));
+  WS().forEach(w=>{ const p=S[w]; if((p.prevcol||[]).length) R.push(row("wa","Prévoyance collective","oui",blk(esc(p.empl||"Employeur")+(hasConj()?" · "+esc(nm(w)):""),"",esc(p.prevcol.join(", "))+" — Montants : "+MS),"contrat de prévoyance de l'entreprise")); });
+  const sa=S.sante||{};
+  const santeExtra=[sa.pers?esc(sa.pers)+" personne(s) couverte(s)":"",sa.sat?"satisfait : "+esc(sa.sat.toLowerCase()):""].filter(Boolean).join(" · ");
+  const sGen=gen(["Santé"],"Mutuelle santé","conditions particulières, tableau des garanties, cotisation actuelle",c=>({d:[c.benef?"Bénéficiaires : "+esc(c.benef):"",santeExtra].filter(Boolean).join(" · "),m:[]}));
+  if(sGen) R.push(sGen);
+  else if(sa.type==="Aucun"||ans("sante")==="non") R.push(row("no","Mutuelle santé","non",blk("Aucune complémentaire santé")));
+  else if(sa.org||sa.type) R.push(row(E(sa.org)||E(sa.cotis)?"wa":"ok","Mutuelle santé","oui",blk((E(sa.org)?'<span class="sy-miss">Organisme à compléter</span>':esc(sa.org))+(sa.type?" · "+esc(sa.type):""),E(sa.cotis)?"Cotisation : "+MS:M(sa.cotis)+" / mois",santeExtra),"conditions particulières, tableau des garanties, cotisation actuelle"));
+  else R.push(row("wa","Mutuelle santé","non renseigné",blk("Question non posée")));
+  R.push(gen(["Accidents de la vie"],"Accidents de la vie","conditions particulières et cotisation",simple)||none("gav","Accidents de la vie"));
+  const av=(S.produits||[]).filter(x=>/Assurance-vie|Capitalisation/.test(x.type));
+  if(av.length){ let inc=false;
+    const inner=av.map(x=>{ const m=[]; if(E(x.enc)) m.push("montant épargné"); if(E(x.org)||E(x.date)||m.length) inc=true;
+      const d=[!E(x.enc)?"Montant épargné "+M(x.enc):"",x.uc?esc(x.uc)+" en UC":"",x.clause?esc(x.clause.toLowerCase()):"",x.det?"titulaire : "+esc(x.det):""].filter(Boolean).join(" · ");
+      return blk((E(x.org)?'<span class="sy-miss">Compagnie à compléter</span>':esc(x.org))+(x.type!=="Assurance-vie"?" · "+esc(x.type):"")+" · "+(E(x.date)?'depuis <span class="sy-miss">à compléter</span>':"depuis "+esc(x.date)),!E(x.vr)?"Versements : "+M(x.vr)+" / mois":"",restTxt(d,m)); }).join("");
+    R.push(row(inc?"wa":"ok","Assurance-vie","oui",inner,"dernière situation du contrat")); }
+  else R.push(row("no","Assurance-vie","non",blk("Aucun contrat déclaré")));
+  const rel=WS().some(w=>S[w].releve!=="Apporté")?"relevé de carrière (info-retraite.fr)":"";
+  const lt=(S.produits||[]).filter(x=>x.env==="LT"), rc=ctr.filter(c=>/^Retraite/.test(c.type));
+  if(rc.length||lt.length){ let inc=false;
+    const inner=rc.map(c=>{ if(E(c.cie)||E(c.effet)||E(c.cotis)) inc=true; return blk((E(c.cie)?'<span class="sy-miss">Compagnie à compléter</span>':esc(c.cie))+(c.madelin==="Oui"?" · Madelin":"")+" · "+(E(c.effet)?'depuis <span class="sy-miss">à compléter</span>':"depuis le "+esc(c.effet))+who(c),E(c.cotis)?"Cotisation : "+MS:M(c.cotis)+" / mois",!E(c.montant)?"Montant "+M(c.montant):""); }).join("")
+      +lt.map(x=>{ if(E(x.org)||E(x.enc)) inc=true; return blk((E(x.org)?'<span class="sy-miss">Compagnie à compléter</span>':esc(x.org))+" · "+esc(x.nom||x.type)+(x.date?" · depuis "+esc(x.date):""),!E(x.vr)?"Versements : "+M(x.vr)+" / mois":"",E(x.enc)?"Montant épargné : "+MS:"Montant épargné "+M(x.enc)); }).join("");
+    R.push(row(inc?"wa":"ok","Retraite / PER","oui",inner,rel)); }
+  else { const a=ans("ret"); R.push(a==="non"?row("no","Retraite / PER","non",blk("Aucun contrat déclaré"),rel):row("wa","Retraite / PER",a==="oui"?"oui":"non renseigné",blk(a==="oui"?"Fiche du contrat : "+MS:"Question non posée"),rel)); }
+  [["Dépendance","Dépendance"],["Obsèques","Obsèques"],["Protection juridique","Protection juridique"],["Études des enfants","Études des enfants"]].forEach(([t,l])=>{ const r=gen([t],l,"conditions particulières et cotisation",simple); if(r) R.push(r); });
+  return `<section><div class="sy-sh"><h2>Contrats en place</h2><button data-sycopy>Copier</button></div><div class="sy-cc">${R.join("")}</div><div class="sy-leg"><span><i class="sy-dot" style="--c:#1d8a52"></i>en place, complet</span><span><i class="sy-dot" style="--c:#8a5a1c"></i>à compléter ou question non posée</span><span><i class="sy-dot" style="--c:#c8202b"></i>pas de contrat</span></div></section>`; }
+
+function piecesSynHTML(){
+  const STD=[...WS().map(w=>({t:"Relevé de carrière"+(hasConj()?" de "+nm(w):""),d:"À télécharger sur info-retraite.fr ou sur l'application « Mon compte retraite », rubrique « Ma carrière » (connexion FranceConnect)",k:releveName(w)})),
+    {t:"Contrat de prévoyance",d:"Conditions particulières, conditions générales et montant de la cotisation actuelle",k:"Conditions générales et particulières des contrats personnels"},
+    {t:"Contrat de mutuelle santé",d:"Conditions particulières, tableau des garanties et montant de la cotisation actuelle",k:"Tableau de garanties de la complémentaire santé"},
+    {t:"Garantie des accidents de la vie",x:" (si vous en avez une)",d:"Conditions particulières et cotisation"},
+    {t:"Avis d'imposition",d:"Le dernier reçu",k:"Dernier avis d'imposition et déclaration 2042"},
+    ...((S.biens||[]).some(b=>b.cr!=="Non")?[{t:"Assurance emprunteur",d:"Offre de prêt et tableau d'amortissement daté",k:"Tableaux d'amortissement des prêts"}]:[])];
+  const autres=piecesList().filter(p=>(S.pieces||{})[p.t]==="ask"&&!STD.some(s=>s.k===p.t)).map(p=>({t:p.t,d:"",k:p.t}));
+  return `<h3>Pièces à fournir</h3><ul class="sy-pc">${STD.concat(autres).map(p=>{ const ok=p.k&&(S.pieces||{})[p.k]==="ok"; return `<li><span class="sy-cb">${ok?"✓":""}</span><div><b>${esc(p.t)}</b>${p.x?esc(p.x):""}${p.d?`<small>${esc(p.d)}</small>`:""}</div></li>`; }).join("")}</ul>`; }
+
 add(1,"2.2","Garanties personnelles",{
   r:()=>{ const ASS=p=>`<div class="f"><span class="lab">Assuré</span><div class="seg sm">${WS().map(x=>`<button data-seg="${p}.assure" data-v="${x}" aria-pressed="${get(p+".assure")===x}">${esc(nm(x))}</button>`).join("")}</div></div>`;
    const CAR=["0 jour","3 jours","7 jours","15 jours","30 jours","60 jours","90 jours","180 jours"];
@@ -757,7 +872,8 @@ add(1,"2.2","Garanties personnelles",{
      <div class="g3">${SEL(p+".carM","Carence maladie",CAR)}${SEL(p+".carA","Carence accident",CAR)}${SEL(p+".carH","Carence hospitalisation",CAR)}</div>
      <div class="g3">${F(p+".cotis","Cotisation",{money:true,u:"€ / mois"})}${LF("Madelin",SEG(p+".madelin",["Oui","Non"],"sm"))}${F(p+".benef","Bénéficiaire(s) décès")}</div>`;
    const autre=p=>`<div class="g3">${ASS(p)}${F(p+".cie","Compagnie")}${F(p+".montant","Montant garanti",{money:true})}</div><div class="g3">${F(p+".effet","Date d'effet",{date:true,age:false})}${F(p+".cotis","Cotisation",{money:true,u:"€ / mois"})}${LF("Madelin",SEG(p+".madelin",["Oui","Non"],"sm"))}</div>${F(p+".benef","Bénéficiaire(s)")}`;
-   return BOX("2.2","Vos garanties personnelles",LIST("contrats",["Prévoyance","Santé","Dépendance","Retraite (PER, Madelin…)","Études des enfants","Accidents de la vie","Obsèques","Protection juridique"],"Ajouter",(c)=>[c.assure?nm(c.assure):"",c.cie].filter(Boolean).join(" · ")||"à compléter",(p,c)=>c.type==="Prévoyance"?prev(p):autre(p),"Aucun contrat personnel.")); }});
+   const fiche=(p,c)=>c.type==="Prévoyance"?prev(p):autre(p);
+   return BOX("2.2","Vos garanties personnelles",GQ(fiche)+GQ_AUTRES(fiche)); }});
 
 add(1,"2.6","Patrimoine immobilier",{
   r:()=>BOX("2.6","Votre patrimoine immobilier et foncier",LIST("biens",["Résidence principale","Résidence secondaire","Immeuble locatif","SCI / SCPI","Immobilier professionnel","Placement foncier","Autre"],"Ajouter un bien",(b)=>[b.det,b.mode].filter(Boolean).join(" · ")||"à compléter",(p,b)=>`
@@ -1023,6 +1139,10 @@ document.addEventListener("click",e=>{
   if(d.ch!=null){ go(SCR.findIndex(s=>s.ch===Number(d.ch))); return; }
   if(d.who){ S.who=d.who; rerender(); return; }
   if(d.princ!=null){ S.principes[d.princ]=!S.principes[d.princ]; rerender(); return; }
+  if(d.gq){ const [w,k]=d.gq.split("."); S.gq=S.gq||{}; S.gq[w]=S.gq[w]||{};
+    if(S.gq[w][k]===d.v) delete S.gq[w][k]; else S.gq[w][k]=d.v;
+    if(S.gq[w][k]==="Oui"){ const t=GQ_DEF.find(x=>x[0]===k)[3]; S.contrats=S.contrats||[]; S.contrats.forEach(x=>x.open=false); const ex=S.contrats.find(c=>c.type===t&&(c.assure||"v")===w); if(ex) ex.open=true; else S.contrats.push({type:t,assure:w,open:true}); }
+    rerender(); scheduleSave(); return; }
   if(d.seg){ set(d.seg,d.v); { const m=d.seg.match(/^([vc])\.releve$/); if(m){ const t=releveName(m[1]); S.pieces[t]=d.v==="À fournir"?"ask":d.v==="Apporté"?"ok":undefined; } } if(/^[vc]\.fisc$/.test(d.seg)) S[d.seg[0]].fiscManual=true; if(/^[vc]\.(statut|activite|gerance|impo)$/.test(d.seg)) applyFisc(); if(d.seg==="mPrec") S.mPrec=Number(d.v); rerender(); return; }
   if(d.prop){ S.prop[d.prop]=!S.prop[d.prop]; refresh(); return; }
   if(d.fiscauto){ S[d.fiscauto].fiscManual=false; applyFisc(); rerender(); return; }
@@ -1136,7 +1256,7 @@ document.addEventListener("click",async e=>{
   if(e.target.closest("[data-phclear]")){ if(!confirm("Supprimer toutes les photos de ce dossier ?")) return; for(const p of S.photos||[]) await phDel(p.id); S.photos=[]; saveNow(); renderPho(); return; }
 });
 function phSynthHTML(){ const ph=S.photos||[]; if(!ph.length) return "";
-  return `<section><div class="sy-sh"><h2>7. Documents photographiés (${ph.length})</h2></div><p class="sy-none" style="margin:0 0 10px">Les photos partent aussi en fichiers séparés avec « Tout envoyer au Mac ».</p><div class="sy-ph">${PH_CATS.map(c=>ph.filter(p=>p.cat===c.k).map(p=>`<figure><img data-pid="${p.id}" alt="${esc(phName(p))}"><figcaption>${esc(phName(p))}</figcaption></figure>`).join("")).join("")}</div></section>`; }
+  return `<section><div class="sy-sh"><h2>6. Documents photographiés (${ph.length})</h2></div><p class="sy-none" style="margin:0 0 10px">Les photos partent aussi en fichiers séparés avec « Tout envoyer au Mac ».</p><div class="sy-ph">${PH_CATS.map(c=>ph.filter(p=>p.cat===c.k).map(p=>`<figure><img data-pid="${p.id}" alt="${esc(phName(p))}"><figcaption>${esc(phName(p))}</figcaption></figure>`).join("")).join("")}</div></section>`; }
 
 /* ===== Synthèse détaillée (ligne par ligne, pour ressaisie bureau) ===== */
 function synthHTML(){
@@ -1147,22 +1267,23 @@ function synthHTML(){
   const yes=v=>v==null?"":v==="Oui"?"oui":v==="Non"?"non":v;
   const J=a=>a.filter(Boolean).join(" · ");
   const kv=rows=>`<table>${rows.filter(Boolean).map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>`;
-  const kvn=rows=>`<table>${rows.filter(Boolean).map(([a,b,t])=>`<tr${t?' class="sy-tot"':""}><td>${a}</td><td class="sy-n">${b}</td></tr>`).join("")}</table>`;
+  const kvn=rows=>`<table>${rows.filter(r=>r&&r[1]!=="—"&&r[1]!=="").map(([a,b,t])=>`<tr${t?' class="sy-tot"':""}><td>${a}</td><td class="sy-n">${b}</td></tr>`).join("")}</table>`;
   const NOTE=i=>{ const t=(S.notesCh||{})["c"+i]; return t&&String(t).trim()?`<div class="sy-note"><b>✎ Note — chapitre ${i} · ${esc(CHT[i-1])}</b><div>${esc(String(t).trim()).replace(/\n/g,"<br>")}</div></div>`:""; };
   const sec=(t,body,nt="")=>`<section><div class="sy-sh"><h2>${t}</h2><button data-sycopy>Copier</button></div>${nt}${body}</section>`;
   const ageTxt=d=>d?esc(d)+(age(d)!=null?" ("+age(d)+" ans)":""):MS;
   SCR.filter(s=>s.ch===3).forEach(s=>{ try{ s.r(); }catch(_){ } });
-  let h=`<header><div><h1>${esc(dosName(S))}</h1><div class="sy-sub">Découverte sociale et patrimoniale · synthèse détaillée</div></div><div class="sy-meta">Exportée le ${new Date().toLocaleDateString("fr-FR")}${S.rdvLieu?"<br>Prochain RDV : "+esc(S.rdvLieu):""}</div></header>`;
+  let h=`<header><div><h1>${esc(synName())}</h1><div class="sy-sub">Découverte sociale et patrimoniale · synthèse détaillée</div></div><div class="sy-meta">Exportée le ${new Date().toLocaleDateString("fr-FR")}${S.rdvLieu?"<br>Prochain RDV : "+esc(S.rdvLieu):""}</div></header>`;
+  h+=contratsHTML();
   /* 1. Identité */
   const pers=WS().map(w=>{ const p=S[w]; const tns=isTNS(w);
-    return `<div><div class="sy-person">${esc([p.prenom,p.nom].filter(Boolean).join(" ")||nm(w))} · ${w==="v"?"client":"conjoint"}</div>`+kv([
+    return `<div><div class="sy-person">${esc([p.nom,p.prenom].filter(Boolean).join(" ")||nm(w))} · ${w==="v"?"client":"conjoint"}</div>`+kv([
       ["Date de naissance",ageTxt(p.naiss)], ["Lieu de naissance",X(p.lieu)], p.nomnaiss?["Nom de naissance",esc(p.nomnaiss)]:null,
       ["Téléphone",X(p.port)], ["Email",X(p.email)], ["Profession",X(p.prof)],
       ["Statut",tns?esc(J(["Indépendant",p.forme,p.activite&&p.activite.toLowerCase(),p.forme?(p.forme==="Micro-entreprise"?"IR":impo(p)):"",p.fisc?"("+p.fisc+")":""])):esc(J([p.statut,p.empl]))||MS],
       tns?["SIREN / SIRET",X(p.siret)]:null,
       ["Depuis le",esc(J([p.depuis,tns&&p.caisse?"caisse "+p.caisse:""]))||"—"],
       ["Revenus professionnels",p.rpro?M(p.rpro)+" / an":MS]])+`</div>`; }).join("");
-  const enf=(S.enfants||[]).map(e=>[e.type==="Petit-enfant"?"Petit-enfant":"Enfant",esc(J([[e.prenom,e.nom].filter(Boolean).join(" "),e.naiss?e.naiss+(age(e.naiss)!=null?" ("+age(e.naiss)+" ans)":""):"",e.charge==="Oui"?"à charge":""]))]);
+  const enf=(S.enfants||[]).map(e=>[e.type==="Petit-enfant"?"Petit-enfant":"Enfant",esc(J([[e.nom,e.prenom].filter(Boolean).join(" "),e.naiss?e.naiss+(age(e.naiss)!=null?" ("+age(e.naiss)+" ans)":""):"",e.charge==="Oui"?"à charge":""]))]);
   const fam=kv([["Adresse",X(S.adr)],["Situation",esc(J([S.sit,S.sit==="Marié(e)"&&S.marDate?"le "+S.marDate:"",S.sit==="PACS"&&S.pacsDate?"le "+S.pacsDate:""]))||MS],
     S.sit==="Marié(e)"?["Régime matrimonial",X(S.regime)]:null,
     (S.ddv||S.testament)?["Donation au dernier vivant · testament",esc(J([S.ddv,S.testament?"testament : "+yes(S.testament):""]))]:null]);
@@ -1174,11 +1295,12 @@ function synthHTML(){
   const prods=S.produits||[];
   a+=`<h3>Comptes bancaires et épargne</h3>`+(prods.length?`<table><thead><tr><th>Produit</th><th>Établissement</th><th>Titulaire</th><th>Ouverture</th><th>Détail</th><th class="sy-n">Montant</th></tr></thead><tbody>${Object.entries(ENV).map(([k,e])=>{ const ps=prods.filter(x=>x.env===k); if(!ps.length) return ""; return `<tr class="sy-grp"><td colspan="6">${esc(e.t)} · ${esc(e.s)}</td></tr>`+ps.map(x=>`<tr><td><b>${esc(x.nom||x.type)}</b>${x.nom&&x.type?`<br><small>${esc(x.type)}</small>`:""}</td><td>${esc(x.org||"—")}</td><td>${esc(x.det||"—")}</td><td>${esc(x.date||"—")}</td><td>${esc(J([x.uc?x.uc+" UC":"",x.clause,x.vr?"versements "+M(x.vr)+" / mois":""]))}</td><td class="sy-n">${XM(x.enc)}</td></tr>`).join(""); }).join("")}<tr class="sy-tot"><td colspan="5">Total épargne</td><td class="sy-n">${M(prods.reduce((s,x)=>s+(Number(x.enc)||0),0))}</td></tr></tbody></table>`:`<p class="sy-none">Aucun compte ni placement renseigné</p>`);
   const actBrut=K.imm(b=>Number(b.val)||0)+prods.reduce((s,x)=>s+(Number(x.enc)||0),0);
-  a+=`<table style="margin-top:6px"><tbody><tr class="sy-tot"><td>Total actif brut</td><td class="sy-n">${M(actBrut)}</td></tr></tbody></table>`;
-  h+=sec("2. Actif — ligne par ligne",a,NOTE(2));
+  { const crB=biens.filter(b=>b.cr==="Oui"), dett=crB.reduce((s,b)=>s+(Number(b.crd)||0),0), dMiss=crB.some(b=>b.crd==null||b.crd==="");
+  a+=`<table style="margin-top:6px"><tbody><tr class="sy-tot"><td>Total actif brut</td><td class="sy-n">${M(actBrut)}</td></tr>${crB.length?`<tr><td>Dettes (crédits en cours)</td><td class="sy-n">${dMiss?(dett?"− "+M(dett)+" + "+MS:MS):"− "+M(dett)}</td></tr><tr class="sy-tot"><td>Patrimoine net</td><td class="sy-n">${dMiss?'<span class="sy-miss">en attente du restant dû</span>':M(actBrut-dett)}</td></tr>`:`<tr class="sy-tot"><td>Patrimoine net</td><td class="sy-n">${M(actBrut)}</td></tr>`}</tbody></table>`; }
+  h+=sec("2. Actif",a,NOTE(2));
   /* 3. Crédits */
   const cr=biens.filter(b=>b.cr==="Oui"), crd=cr.reduce((s,b)=>s+(Number(b.crd)||0),0);
-  h+=sec("3. Crédits en cours",cr.length?`<table><thead><tr><th>Crédit</th><th>Banque</th><th class="sy-n">Emprunté</th><th class="sy-n">Restant dû</th><th class="sy-n">Mensualité</th><th>Taux · fin</th><th>Assurance emprunteur</th></tr></thead><tbody>${cr.map(b=>`<tr><td><b>${esc(b.nom||b.type)}</b></td><td>${X(b.org)}</td><td class="sy-n">${M(b.cap)||"—"}</td><td class="sy-n">${XM(b.crd)}</td><td class="sy-n">${XM(b.mens)}</td><td>${esc(J([b.taeg,b.fin]))||MS}</td><td>${esc(J([b.adeType,b.adv!=null&&b.adv!==""?"décès "+nm("v")+" "+b.adv+" %":"",hasConj()&&b.adc!=null&&b.adc!==""?nm("c")+" "+b.adc+" %":"",b.invp?"invalidité partielle : "+b.invp.toLowerCase():""]))||MS}</td></tr>`).join("")}<tr class="sy-tot"><td colspan="3">Patrimoine net</td><td class="sy-n" colspan="4" style="text-align:left">${M(actBrut)} − ${M(crd)} = ${M(actBrut-crd)}</td></tr></tbody></table>`:`<p class="sy-none">Aucun crédit renseigné · patrimoine net ${M(actBrut)}</p>`);
+  if(0)h+=sec("3. Crédits en cours",cr.length?`<table><thead><tr><th>Crédit</th><th>Banque</th><th class="sy-n">Emprunté</th><th class="sy-n">Restant dû</th><th class="sy-n">Mensualité</th><th>Taux · fin</th><th>Assurance emprunteur</th></tr></thead><tbody>${cr.map(b=>`<tr><td><b>${esc(b.nom||b.type)}</b></td><td>${X(b.org)}</td><td class="sy-n">${M(b.cap)||"—"}</td><td class="sy-n">${XM(b.crd)}</td><td class="sy-n">${XM(b.mens)}</td><td>${esc(J([b.taeg,b.fin]))||MS}</td><td>${esc(J([b.adeType,b.adv!=null&&b.adv!==""?"décès "+nm("v")+" "+b.adv+" %":"",hasConj()&&b.adc!=null&&b.adc!==""?nm("c")+" "+b.adc+" %":"",b.invp?"invalidité partielle : "+b.invp.toLowerCase():""]))||MS}</td></tr>`).join("")}<tr class="sy-tot"><td colspan="3">Patrimoine net</td><td class="sy-n" colspan="4" style="text-align:left">${M(actBrut)} − ${M(crd)} = ${M(actBrut-crd)}</td></tr></tbody></table>`:`<p class="sy-none">Aucun crédit renseigné · patrimoine net ${M(actBrut)}</p>`);
   /* 4. Contrats */
   const ctr=S.contrats||[];
   let rows=ctr.map(c=>{ const prev=c.type==="Prévoyance";
@@ -1189,17 +1311,18 @@ function synthHTML(){
   WS().forEach(w=>{ const p=S[w]; if((p.prevcol||[]).length) rows.push(`<tr><td><b>Prévoyance collective</b></td><td>${esc(nm(w))}</td><td>${esc(p.empl||"Employeur")}</td><td colspan="4">${esc(p.prevcol.join(", "))} · <span class="sy-miss">montants à compléter</span></td><td class="sy-n">—</td></tr>`); });
   const sa=S.sante||{}; if(sa.org||sa.type) rows.push(`<tr><td><b>Santé</b></td><td>${sa.pers?esc(sa.pers)+" pers.":"—"}</td><td>${esc(J([sa.org,sa.type]))}</td><td colspan="4">${sa.sat?"satisfait : "+esc(sa.sat.toLowerCase()):""}${(sa.insat||[]).length?" ("+esc(sa.insat.join(", ").toLowerCase())+")":""}</td><td class="sy-n">${sa.cotis?M(sa.cotis)+" / mois":"—"}</td></tr>`);
   if(!ctr.some(c=>c.type==="Accidents de la vie")) rows.push(`<tr><td><b>Accidents de la vie</b></td><td colspan="7" class="sy-grey">Aucun contrat déclaré</td></tr>`);
-  h+=sec("4. Contrats déjà en place",`<table><thead><tr><th>Contrat</th><th>Assuré</th><th>Compagnie · effet</th><th class="sy-n">Capital décès</th><th class="sy-n">Capital invalidité</th><th class="sy-n">IJ / jour</th><th>Carences M / A / H</th><th class="sy-n">Cotisation</th></tr></thead><tbody>${rows.join("")}</tbody></table>`);
+  if(0)h+=sec("4. Contrats déjà en place",`<table><thead><tr><th>Contrat</th><th>Assuré</th><th>Compagnie · effet</th><th class="sy-n">Capital décès</th><th class="sy-n">Capital invalidité</th><th class="sy-n">IJ / jour</th><th>Carences M / A / H</th><th class="sy-n">Cotisation</th></tr></thead><tbody>${rows.join("")}</tbody></table>`);
   /* 5. Besoins */
   const L1=kvn([["Obsèques",M(S.alin.obs)||"—"],["Impôt sur le revenu",M(S.alin.ir)||"—"],["Impôts fonciers",M(S.alin.fonc)||"—"],["Fonds de secours",M(K.fsec())],["Fonds de réadaptation ("+esc(S.alin.readapt||"—")+")",M(K.fread())],isTNS("v")?["Charges professionnelles",M(S.alin.chpro)||"—"]:null,["Crédits non couverts",M(S.alin.cred)||"—"],["Total argent immédiat <small>(+ droits et frais de succession)</small>",M(K.alin()),1]]);
   const L2=kvn([[hasConj()?"Besoin du conjoint":"Besoin des personnes à charge",S.rf.conj?M(S.rf.conj)+" / mois":"—"],["Rentes d'éducation",S.rf.reduc?M(S.rf.reduc)+" / mois":"—"],S.rf.aide?["Aide"+(S.rf.aideNat?" ("+esc(S.rf.aideNat.toLowerCase())+")":"")+(S.rf.aidem?" · "+esc(S.rf.aidem)+" mois":""),M(S.rf.aide)+" / mois"]:null,S.rf.fe?["Fonds d'établissement",M(S.rf.fe)]:null,hasConj()&&S.rf.rconj&&S.rf.contin==="Oui"?["Revenu du conjoint qui continue à travailler","− "+M(S.rf.rconj)+" / mois"]:null,["Revenu à garantir à la famille",M(K.rfNet())+" / mois",1]]);
   const R1=kvn([["Revenu à maintenir",S.inc.rf?M(S.inc.rf)+" / mois":"—"],["Délai de carence souhaité",esc(S.inc.frf||"—")],isTNS("v")?["Frais professionnels",S.inc.fp?M(S.inc.fp)+" / mois":"—"]:null,isTNS("v")?["Délai de carence souhaité",esc(S.inc.ffp||"—")]:null,S.inc.remp?["Apport du remplaçant",M(S.inc.remp)+" / mois"]:null]);
   const R2=kvn([["Revenu à maintenir",S.inc.rinv?M(S.inc.rinv)+" / mois":"—"],["Capital de réadaptation",M(S.inc.cap||K.revV())]]);
-  const R3=kvn([["Objectif du foyer",CALC.reth()],hasConj()?["En couple / "+esc(nm("v"))+" seul / "+esc(nm("c"))+" seul",[S.ret.couple,S.ret.vous,S.ret.conj].map(x=>x||"—").join(" / ")+" %"]:null,["Âge de cessation",esc(WS().map(w=>S.ret[w+"Age"]?nm(w)+" "+S.ret[w+"Age"]+" ans":"").filter(Boolean).join(" · ")||"—")]]);
+  const R3=kvn([["Objectif du foyer",CALC.reth()==="—"?MS:CALC.reth()],hasConj()?["En couple / "+esc(nm("v"))+" seul / "+esc(nm("c"))+" seul",[S.ret.couple,S.ret.vous,S.ret.conj].map(x=>x||"—").join(" / ")+" %"]:null,["Âge de cessation",esc(WS().map(w=>S.ret[w+"Age"]?nm(w)+" "+S.ret[w+"Age"]+" ans":"").filter(Boolean).join(" · "))||MS]]);
   const sl=[["cour","Soins courants"],["opt","Optique"],["dent","Dentaire"],["hosp","Hospitalisation"],["aud","Audition"],["douce","Médecine douce"]].filter(([k])=>(sa[k]||{}).niv).map(([k,l])=>[l+(k==="douce"&&sa.douce.seances?" · "+esc(sa.douce.seances)+" séances / an":""),esc(sa[k].niv)]);
+  const slg=["Important","Modéré","Aucun"].map(nv=>[nv,sl.filter(x=>x[1]===nv).map(x=>x[0]).join(" · ")]).filter(x=>x[1]);
   const etu=(S.enfants||[]).filter(e=>e.etuCap||e.etuBa).map(e=>["Études "+esc(e.prenom||""),esc(J([e.etuCap?M(e.etuCap):"",e.etuBa?M(e.etuBa)+" / an":"",e.etuAge?"à "+e.etuAge+" ans":""]))]);
   const dep=[S.dep.v?["Dépendance "+esc(nm("v")),M(S.dep.v)+" / mois"]:null,hasConj()&&S.dep.c?["Dépendance "+esc(nm("c")),M(S.dep.c)+" / mois"]:null,S.dep.a?["Dépendance parent",M(S.dep.a)+" / mois"]:null].filter(Boolean);
-  h+=sec("5. Passif — besoins exprimés",`<div class="sy-kv"><div><h3>Décès · argent immédiat</h3>${L1}<h3>Décès · revenus de la famille</h3>${L2}${etu.length?"<h3>Études des enfants</h3>"+kvn(etu):""}</div><div><h3>Arrêt de travail · ${esc(nm("v"))}</h3>${R1}<h3>Invalidité · ${esc(nm("v"))}</h3>${R2}<h3>Retraite</h3>${R3}${sl.length?"<h3>Santé · niveaux de besoin</h3>"+kvn(sl):""}${dep.length?"<h3>Dépendance</h3>"+kvn(dep):""}</div></div>`,NOTE(3));
+  h+=sec("3. Besoins exprimés",`<div class="sy-kv"><div><h3>Décès · argent immédiat</h3>${L1}<h3>Décès · revenus de la famille</h3>${L2}${etu.length?"<h3>Études des enfants</h3>"+kvn(etu):""}</div><div><h3>Arrêt de travail · ${esc(nm("v"))}</h3>${R1}<h3>Invalidité · ${esc(nm("v"))}</h3>${R2}<h3>Retraite</h3>${R3}${sl.length?"<h3>Santé · niveaux de besoin</h3>"+kv(slg):""}${dep.length?"<h3>Dépendance</h3>"+kvn(dep):""}</div></div>`,NOTE(3));
   /* 6. Fiscal, pièces, notes */
   const fis=[]; const tmi=(Number(String(S.tmi||"").replace(/[^\d]/g,""))||0)/100;
   WS().forEach(w=>{ const p=S[w], B=Number(p.benef??p.rpro)||0; if(!B) return;
@@ -1208,14 +1331,15 @@ function synthHTML(){
     else { const per=Math.min(Math.max(0.10*B,0.10*PASS_N1),0.10*8*PASS_N1); fis.push([esc(nm(w))+" · PER (salarié)",M(per)+" / an"]); } });
   const pa=piecesList().filter(p=>S.pieces[p.t]==="ask").map(p=>esc(p.t));
   const recos=(S.recos||[]).map(r=>["Recommandation"+(r.star?" ★":""),esc(J([r.nom,r.prof,r.tel]))]);
-  const left=kv([...prioTxt().filter(([a,b])=>!/^Pas concerné/.test(b)).map(([a,b])=>["Priorité · "+esc(a),esc(b).replace(" — proposé, non validé",' <span class="sy-miss">proposé, non validé</span>')]),...fis.map(([a,b])=>[a,`<b>${b}</b>`]),["Pièces à fournir",pa.length?pa.join(" · "):"—"],["Prochain rendez-vous",esc(J([S.rdv,S.rdvLieu]))||"—"],...recos]);
+  const left=kv([...prioTxt().filter(([a,b])=>!/^Pas concerné/.test(b)).map(([a,b])=>["Priorité · "+esc(a),esc(b).replace(" — proposé, non validé",' <span class="sy-miss">proposé, non validé</span>')]),...fis.map(([a,b])=>[a,`<b>${b}</b>`]),]);
   const notesOld=[1,2,3,4,5,6].map(i=>{ const t=(S.notesCh||{})["c"+i]; return t&&String(t).trim()?`<div class="sy-box"><b>Chapitre ${i} · ${esc(CHT[i-1])}</b> — ${esc(String(t).trim()).replace(/\n/g,"<br>")}</div>`:""; }).join("")||'<p class="sy-none">Aucune note</p>';
-  h+=sec("6. Priorités, enveloppes fiscales et pièces",left,NOTE(4)+NOTE(5)+NOTE(6));
+  h+=sec("4. Priorités et enveloppes fiscales",left,NOTE(4)+NOTE(5));
+  h+=sec("5. Pièces à fournir et notes",piecesSynHTML()+kv([["Prochain rendez-vous",esc(J([S.rdv,S.rdvLieu]))||MS],...recos]),NOTE(6));
   h+=phSynthHTML();
   h+=`<footer>Synthèse générée à partir de la Découverte Sociale et Patrimoniale. Besoins exprimés par le client ; découverts à chiffrer au BAO. Document de travail interne.</footer>`;
   return h; }
 function synthBlockTxt(sec){ const lines=[];
-  sec.querySelectorAll("h2,h3,.sy-person,tr,.sy-box,.sy-note,.sy-none").forEach(el=>{
+  sec.querySelectorAll("h2,h3,.sy-person,tr,.sy-box,.sy-note,.sy-none,.sy-crow,.sy-pc li").forEach(el=>{
     if(el.tagName==="TR"){ if(el.parentElement.tagName==="THEAD") return;
       const th=[...(el.closest("table").querySelectorAll("thead th"))].map(x=>x.textContent.trim());
       let i=0; const parts=[...el.children].map((c,k)=>{ const t=c.innerText.trim().replace(/\s*\n\s*/g," "); const lab=th[i]; i+=c.colSpan||1; return t?(k>0&&lab&&c.colSpan===1&&!el.classList.contains("sy-tot")&&!el.classList.contains("sy-grp")?lab+" : "+t:t):""; });
@@ -1293,6 +1417,7 @@ function recapTxt(){
   (S.carriere||[]).forEach(c=>A("Carrière "+(c.de||"?")+" – "+(c.a||"aujourd'hui"),[c.st,c.r1?"1er revenu "+M(c.r1):"",c.r2?"dernier "+M(c.r2):""].filter(Boolean).join(" · ")));
   A("Revenus du foyer",M(K.revFoyer())+" / an"); A("TMI",S.tmi); A("Expert-comptable",[S.ec,S.ecTel].filter(Boolean).join(" · "));
   T("2.2 GARANTIES PERSONNELLES");
+  WS().forEach(w=>A("Contrats de "+nm(w),GQ_DEF.map(d=>d[1]+" : "+(gqVal(w,d[0])||"?").toLowerCase()).join(" · ")));
   if(!(S.contrats||[]).length) L.push("• Aucun contrat renseigné");
   (S.contrats||[]).forEach(c=>{ const base=[c.assure?nm(c.assure):"",c.cie,c.effet?"effet "+c.effet:"",c.cotis?M(c.cotis)+" / mois":"",c.madelin?"Madelin "+yes(c.madelin):""];
     const det=c.type==="Prévoyance"?[c.capdc?"capital décès "+M(c.capdc):"",c.capinv?"capital invalidité "+M(c.capinv):"",c.ij?"IJ "+M(c.ij)+" / jour":"",[c.carM&&"maladie "+c.carM,c.carA&&"accident "+c.carA,c.carH&&"hospi "+c.carH].filter(Boolean).join(", ")?"carence "+[c.carM&&"maladie "+c.carM,c.carA&&"accident "+c.carA,c.carH&&"hospi "+c.carH].filter(Boolean).join(", "):""]:[c.montant?"montant "+M(c.montant):""];
@@ -1365,7 +1490,7 @@ function newDossier(menage){ curId="d"+Date.now(); document.getElementById("note
     inc:{}, ret:{}, dep:{}, fm:{}, ob:{}, obAutres:"", locks:{}, diag:[], bg:{}, recos:[], prop:{}, purge:{pv:"20 %",rdt:"2,5 %",ans:"10"}, pieces:{}, piecesAutres:[], rdv:"", rdvLieu:"", ent:{}, ani:{} });
   saveNow(); document.getElementById("cover").style.display="none"; go(SCR.findIndex(s=>s.num==="1.1")); }
 /* ===== Application hors connexion : stockage IndexedDB, fichier méthode, envoi au Mac ===== */
-const APP_VERSION="1.0.9";
+const APP_VERSION="1.1.0";
 let DOS={}, METH=null;
 /* Stockage doublé : IndexedDB + copie de secours dans localStorage (iPad : la connexion IndexedDB peut se perdre quand l'app passe en arrière-plan) */
 const KV=(()=>{ let p=null;
