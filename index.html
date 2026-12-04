@@ -1563,7 +1563,7 @@ function newDossier(menage){ curId="d"+Date.now(); document.getElementById("note
     inc:{}, ret:{}, dep:{}, fm:{}, ob:{}, obAutres:"", locks:{}, diag:[], bg:{}, recos:[], prop:{}, purge:{pv:"20 %",rdt:"2,5 %",ans:"10"}, pieces:{}, piecesAutres:[], rdv:"", rdvLieu:"", ent:{}, ani:{} });
   saveNow(); document.getElementById("cover").style.display="none"; go(SCR.findIndex(s=>s.num==="1.1")); }
 /* ===== Application hors connexion : stockage IndexedDB, fichier méthode, envoi au Mac ===== */
-const APP_VERSION="1.2.1";
+const APP_VERSION="1.3.0";
 let DOS={}, METH=null;
 /* Stockage doublé : IndexedDB + copie de secours dans localStorage (iPad : la connexion IndexedDB peut se perdre quand l'app passe en arrière-plan) */
 const KV=(()=>{ let p=null;
@@ -1590,13 +1590,153 @@ const pickFile=(accept,cb)=>{ const i=document.createElement("input"); i.type="f
 /* --- envoi au Mac : synthèse + photos + fichier dossier, en un seul partage --- */
 const slugF=t=>String(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"")||"Dossier";
 const blobToDataURL=b=>new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(b); });
+/* Synthèse DSP → PDF texte (pdfmake). Parcourt le HTML de la synthèse et le redessine en vrai texte. */
+function synthPDFDef(root, title){
+  const C={navy:"#00008f",teal:"#006b7b",burg:"#914146",grey:"#555b85",miss:"#8a5a1c",line:"#d4d6e8",lav:"#e3e3f3",note:"#fff6d6",noteB:"#e0a400",noteT:"#4a3a00",ok:"#1d8a52",no:"#c8202b",wa:"#8a5a1c"};
+  const W=515; // largeur utile A4 (marges 40)
+  const clean=s=>s.replace(/[✎★✓↳]/g,m=>({"★":"(prioritaire)","↳":"›"}[m]||"")).replace(/ /g," ");
+  // texte « en ligne » avec gras / couleurs
+  function inl(el, st={}){
+    const out=[];
+    el.childNodes.forEach(n=>{
+      if(n.nodeType===3){ const t=clean(n.textContent); if(t) out.push(Object.assign({text:t},st)); return; }
+      if(n.nodeType!==1) return;
+      const tg=n.tagName, cl=n.className||"";
+      if(tg==="BR"){ out.push({text:"\n"}); return; }
+      if(/sy-dot|sy-cb/.test(cl)) return;
+      const s=Object.assign({},st);
+      if(tg==="B"||tg==="STRONG") s.bold=true;
+      if(tg==="I") s.color=s.color||C.grey;
+      if(/sy-miss/.test(cl)){ s.color=C.miss; s.bold=true; }
+      if(/sy-tag/.test(cl)){ out.push({text:"  "+n.textContent.trim().toUpperCase(),fontSize:7,bold:true,color:/sy-task/.test(cl)?C.miss:/sy-tman/.test(cl)?"#5b3a99":C.teal}); return; }
+      if(tg==="SMALL"){ out.push({text:"\n"}); s.fontSize=8.5; s.color=/sy-why/.test(cl)?C.teal:C.grey; if(/sy-why/.test(cl)) s.bold=true; }
+      out.push(...inl(n,s));
+    });
+    return out;
+  }
+  const txt=el=>clean(el.textContent.replace(/\s+/g," ").trim());
+  const kvTable=(tb,opt={})=>{
+    const body=[...tb.querySelectorAll("tr")].map(tr=>{ const td=[...tr.children];
+      if(td.length===1) return [{text:inl(td[0]),colSpan:2,fontSize:9},{}];
+      return [{text:inl(td[0]),color:C.grey,fontSize:9},{text:inl(td[1]),bold:true,color:C.navy,fontSize:9.5}]; });
+    if(!body.length) return null;
+    return {table:{widths:[opt.w1||"42%","*"],body},layout:{hLineWidth:(i,n)=>i===0?0:.5,vLineWidth:()=>0,hLineColor:()=>C.line,paddingLeft:()=>2,paddingRight:()=>2,paddingTop:()=>3,paddingBottom:()=>3},margin:[0,0,0,4]};
+  };
+  const dataTable=tb=>{
+    const head=[...tb.querySelectorAll("thead th, tr:first-child th")].map(th=>({text:txt(th).toUpperCase(),fontSize:7,bold:true,color:C.grey,alignment:/sy-n/.test(th.className)?"right":"left"}));
+    const rows=[...tb.querySelectorAll("tbody tr, tr")].filter(tr=>!tr.querySelector("th"));
+    const n=Math.max(head.length,...rows.map(r=>[...r.children].reduce((s,c)=>s+(c.colSpan||1),0)));
+    const body=[]; if(head.length) body.push(head);
+    rows.forEach(tr=>{ const cl=tr.className||""; const r=[];
+      [...tr.children].forEach(td=>{ const sp=td.colSpan||1; const c={text:inl(td),fontSize:/sy-sub/.test(cl)?8:9,alignment:/sy-n/.test(td.className)?"right":"left"};
+        if(/sy-n/.test(td.className)) {c.bold=true;c.color=C.navy;}
+        if(/sy-tot/.test(cl)){c.bold=true;c.color=C.navy;}
+        if(/sy-grp/.test(cl)){c.fillColor=C.lav;c.bold=true;c.fontSize=7.5;c.color=C.grey;}
+        if(/sy-sub/.test(cl)) c.color=C.grey;
+        if(sp>1) c.colSpan=sp; r.push(c); for(let k=1;k<sp;k++) r.push({}); });
+      while(r.length<n) r.push({text:""}); body.push(r); });
+    if(!body.length) return null;
+    return {table:{headerRows:head.length?1:0,widths:Array(n).fill("auto").map((w,i)=>i===0?"*":w),body},
+      layout:{hLineWidth:(i,node)=>i===0?0:(head.length&&i===1?1.2:.5),vLineWidth:()=>0,hLineColor:(i)=>head.length&&i===1?C.navy:C.line,paddingLeft:()=>3,paddingRight:()=>3,paddingTop:()=>3,paddingBottom:()=>3},margin:[0,0,0,6]};
+  };
+  const bar=(t,col,fs=10)=>({headlineLevel:1,table:{widths:["*"],body:[[{text:t,color:"#fff",bold:true,fontSize:fs,characterSpacing:.4,fillColor:col,margin:[4,2,4,2]}]]},layout:"noBorders",margin:[0,6,0,5]});
+  const note=el=>{ const b=el.querySelector("b"); const rest=[...el.childNodes].filter(n=>n!==b);
+    const d=document.createElement("div"); rest.forEach(n=>d.appendChild(n.cloneNode(true)));
+    return {table:{widths:["*"],body:[[{stack:[{text:b?txt(b).toUpperCase():"",bold:true,fontSize:8,color:"#8a5a00",margin:[0,0,0,2]},{text:inl(d),fontSize:9,color:C.noteT}],fillColor:C.note,margin:[6,4,6,4]}]]},
+      layout:{hLineWidth:()=>1,vLineWidth:i=>i===0?4:1,hLineColor:()=>C.noteB,vLineColor:()=>C.noteB},margin:[0,1,0,4],unbreakable:true}; };
+  const crow=el=>{ const st=/sy-ok/.test(el.className)?C.ok:/sy-no/.test(el.className)?C.no:C.wa;
+    const head=el.querySelector(".sy-head>b"), hp=el.querySelector(".sy-hp");
+    const lines=[...el.querySelectorAll(".sy-pret")].map(p=>{ const l1=p.querySelector(".sy-l1"), pr=p.querySelector(".sy-prix"), rs=p.querySelector(".sy-rest");
+      return {stack:[{columns:[{text:l1?inl(l1):"",fontSize:9},pr?{text:inl(pr),width:"auto",bold:true,color:C.navy,fontSize:9,alignment:"right"}:{text:"",width:0}]},rs?{text:inl(rs),fontSize:8.5,color:C.grey}:null].filter(Boolean),margin:[0,1,0,1]}; });
+    const pz=el.querySelector(".sy-pz");
+    return {columns:[{canvas:[{type:"ellipse",x:4,y:6,r1:4,r2:4,color:st}],width:12},
+      {stack:[{columns:[{text:head?inl(head):"",fontSize:10,color:C.navy},hp?{text:inl(hp),width:"auto",bold:true,color:C.navy,fontSize:9.5,alignment:"right"}:{text:"",width:0}]},...lines,pz?{text:txt(pz),fontSize:8.5,bold:true,color:C.miss}:null].filter(Boolean)}],
+      margin:[0,3,0,3],unbreakable:true}; };
+  const pcList=ul=>[...ul.children].map(li=>{ const ok=/✓/.test((li.querySelector(".sy-cb")||{}).textContent||"");
+    return {columns:[{canvas:[{type:"rect",x:0,y:1,w:9,h:9,lineWidth:1,lineColor:C.navy}].concat(ok?[{type:"polyline",lineWidth:1.5,lineColor:C.ok,points:[{x:1.5,y:5.5},{x:4,y:8},{x:8,y:2.5}]}]:[]),width:16},
+      {text:inl(li),fontSize:9.5,color:C.navy}],margin:[0,1,0,2],unbreakable:true}; });
+  function block(el,out){
+    if(el.nodeType===3){ const t=clean(el.textContent.trim()); if(t) out.push({text:t,fontSize:9}); return; }
+    if(el.nodeType!==1) return;
+    const tg=el.tagName, cl=el.className||"";
+    if(tg==="BUTTON") return;
+    if(/sy-sh/.test(cl)){ out.push(bar(txt(el.querySelector("h2")).toUpperCase(),C.teal)); return; }
+    if(tg==="H4"&&/sy-bar/.test(cl)){ out.push(bar(txt(el).toUpperCase(),C.navy,8.5)); return; }
+    if(tg==="H3"){ out.push({_sub:true,text:txt(el).toUpperCase(),bold:true,fontSize:8.5,color:C.burg,margin:[0,6,0,2]}); return; }
+    if(/sy-note/.test(cl)){ out.push(Object.assign(note(el),{_note:true})); return; }
+    if(/sy-person/.test(cl)){ out.push({table:{widths:["*"],body:[[{text:txt(el),bold:true,color:"#fff",fillColor:C.navy,fontSize:9.5,margin:[3,1,3,1]}]]},layout:"noBorders",margin:[0,2,0,2]}); return; }
+    if(/sy-kv/.test(cl)){ const cols=[...el.children].map(c=>{ const s=[]; [...c.childNodes].forEach(n=>block(n,s)); return {stack:s}; });
+      if(el.children.length&&el.children[0].tagName==="TABLE"){ [...el.children].forEach(n=>block(n,out)); return; }
+      out.push({columns:cols,columnGap:16,margin:[0,0,0,4]}); return; }
+    if(tg==="TABLE"){ const isKv=!el.querySelector("th")&&[...el.querySelectorAll("tr")].every(tr=>tr.children.length<=2)&&!el.querySelector(".sy-n"); const t=isKv?kvTable(el,{w1:/sy-rdv/.test(cl)?"28%":"42%"}):dataTable(el); if(t) out.push(t); return; }
+    if(/sy-cc/.test(cl)){ [...el.children].forEach(n=>block(n,out)); return; }
+    if(/sy-crow/.test(cl)){ out.push(crow(el),{canvas:[{type:"line",x1:0,y1:0,x2:W,y2:0,lineWidth:.5,lineColor:C.line}]}); return; }
+    if(/sy-leg/.test(cl)){ const sp=[...el.children].map(s=>{ const d=s.querySelector(".sy-dot"); const col=(d&&(d.getAttribute("style")||"").match(/#[0-9a-f]{6}/i)||[C.grey])[0]; return [{text:"● ",color:col},{text:txt(s)+"     "}]; }).flat(); out.push({text:sp,fontSize:8,color:C.grey,margin:[0,2,0,4]}); return; }
+    if(tg==="UL"&&/sy-pc/.test(cl)){ out.push(...pcList(el)); return; }
+    if(tg==="UL"){ out.push({ul:[...el.children].map(li=>({text:inl(li),fontSize:9.5}))}); return; }
+    if(/sy-ph/.test(cl)){ const figs=[...el.querySelectorAll("figure")]; const rows=[];
+      for(let i=0;i<figs.length;i+=2){ rows.push({columns:figs.slice(i,i+2).map(f=>{ const im=f.querySelector("img"); const cap=f.querySelector("figcaption");
+        return {stack:[im&&/^data:image/.test(im.src)?{image:im.src,fit:[250,340]}:{text:""},{text:cap?txt(cap):"",fontSize:7.5,color:C.grey}]}; }),columnGap:14,margin:[0,0,0,8],unbreakable:true}); }
+      out.push(...rows); return; }
+    if(tg==="P"){ out.push({text:inl(el),fontSize:9,color:/sy-none|sy-grey/.test(cl)?C.grey:C.navy,margin:[0,1,0,3]}); return; }
+    if(tg==="SECTION"||tg==="DIV"){ const has=[...el.children].some(c=>/^(DIV|TABLE|UL|H3|H4|P|SECTION)$/.test(c.tagName));
+      if(has) [...el.childNodes].forEach(n=>block(n,out)); else { const t=inl(el); if(t.length) out.push({text:t,fontSize:9.5,color:C.navy}); } return; }
+    const t=inl(el); if(t.length) out.push({text:t,fontSize:9});
+  }
+  const content=[];
+  const hd=root.querySelector("header");
+  if(hd){ const meta=hd.querySelector(".sy-meta");
+    content.push({columns:[{stack:[{text:txt(hd.querySelector("h1")),fontSize:18,bold:true,color:C.navy},{text:txt(hd.querySelector(".sy-sub")||hd),fontSize:9,color:C.grey,margin:[0,2,0,0]}]},
+      meta?{text:inl(meta),width:"auto",fontSize:9,color:C.grey,alignment:"right"}:{text:"",width:0}]},
+      {canvas:[{type:"line",x1:0,y1:4,x2:W,y2:4,lineWidth:2,lineColor:C.navy}],margin:[0,0,0,8]}); }
+  [...root.children].forEach(n=>{ if(n.tagName==="HEADER") return;
+    if(n.tagName==="FOOTER"){ const f={text:txt(n),fontSize:7.5,color:"#777",margin:[0,8,0,0]}; const last=content[content.length-1];
+      if(last&&last.stack){ const g=last.stack[last.stack.length-1]; (g&&g.stack?g.stack:last.stack).push(f); } else content.push(f); return; }
+    if(n.tagName==="SECTION"&&n.querySelector(".sy-ph")){ const s=[]; block(n,s); content.push({stack:s,margin:[0,0,0,8],pageBreak:"before"}); return; }
+    if(n.tagName==="SECTION"){ const s=[]; block(n,s);
+      /* sous-blocs : on coupe avant chaque sous-titre, encadré ou bandeau, le bandeau de section reste avec le premier */
+      const g=[]; let cur=[];
+      s.forEach((x,i)=>{ const start=i>0&&(x.headlineLevel===1||x._sub||x._note)&&cur.length&&!(cur.length===1&&cur[0].headlineLevel===1);
+        if(start){ g.push(cur); cur=[]; } cur.push(x); });
+      if(cur.length) g.push(cur);
+      const k=content.length;
+      const rec=/^\s*8\./.test(txt(n.querySelector("h2")||n));
+      content.push({id:"S"+k,stack:g.map((x,j)=>({id:"S"+k+"_"+j,stack:x})),margin:[0,0,0,8],pageBreak:rec?"before":undefined}); return; }
+    block(n,content); });
+  return {pageSize:"A4",pageMargins:[40,30,40,34],info:{title},content,
+    defaultStyle:{font:"Roboto",fontSize:9.5,color:C.navy,lineHeight:1.15},
+    footer:(cp,pc)=>({columns:[{text:title,fontSize:7,color:C.grey},{text:cp+" / "+pc,fontSize:7,color:C.grey,alignment:"right"}],margin:[40,12,40,0]})};
+}
+
+/* Deux passes : 1) chaque bloc mesuré seul ; 2) un bloc qui tient sur une page n'est jamais coupé */
+function synthPDF(root,title){
+  return new Promise(res=>{
+    const d1=synthPDFDef(root,title); const fit={};
+    const all=[]; const walk=a=>a.forEach(x=>{ if(x&&x.stack&&x.id){ all.push(x); walk(x.stack); } }); walk(d1.content);
+    all.forEach(x=>{ x.pageBreak="after"; });
+    d1.pageBreakBefore=(n)=>{ if(n.id&&n.pageNumbers) fit[n.id]=n.pageNumbers.length===1; return false; };
+    pdfMake.createPdf(d1).getBuffer(()=>{
+      const d2=synthPDFDef(root,title); const all2=[]; const walk2=a=>a.forEach(x=>{ if(x&&x.stack&&x.id){ all2.push(x); walk2(x.stack); } }); walk2(d2.content);
+      all2.forEach(x=>{ if(fit[x.id]) x.unbreakable=true; });
+      res(pdfMake.createPdf(d2));
+    });
+  });
+}
+
+/* Bibliothèque PDF (pdfmake) : chargée seulement au moment de l'envoi, gardée hors connexion par le service worker */
+let pdfLibP=null;
+function loadPdfLib(){ if(window.pdfMake&&window.pdfMake.vfs) return Promise.resolve();
+  if(!pdfLibP) pdfLibP=["pdfmake.min.js","vfs_fonts.js"].reduce((p,src)=>p.then(()=>new Promise((ok,ko)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=()=>{ pdfLibP=null; ko(new Error("pdf")); }; document.head.appendChild(s); })),Promise.resolve());
+  return pdfLibP; }
 async function buildFiles(){ const d=new Date(), ds=d.toISOString().slice(0,10), base=slugF([S.v.nom,S.v.prenom].filter(Boolean).join(" "))+"_"+ds;
   const box=document.createElement("div"); box.innerHTML=synthHTML();
   for(const im of box.querySelectorAll("img[data-pid]")){ const b=await phGet(im.dataset.pid); if(b) im.src=await blobToDataURL(b); im.removeAttribute("data-pid"); }
   box.querySelectorAll("[data-sycopy]").forEach(b=>b.remove());
   const css=document.getElementById("synCss").textContent;
   const html=`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Synthèse DSP — ${esc(dosName(S))}</title><style>:root{--navy:#00008f;--ink:#1d1d9b;--teal:#006b7b;--lav:#e3e3f3;--burg:#914146;--line:#d4d6e8;--red:#c8202b;--display:Georgia,serif}body{margin:0;background:#eef0f5;font-family:"Segoe UI",Helvetica,Arial,sans-serif}${css}</style></head><body><div id="synPage">${box.innerHTML}</div></body></html>`;
-  const files=[new File([html],base+"_Synthese.html",{type:"text/html"}), new File([JSON.stringify({app:"DSP",version:APP_VERSION,data:S})],base+".dsp",{type:"application/json"})];
+  let syn; try{ await loadPdfLib(); const pdf=await synthPDF(box,"Synthèse DSP — "+dosName(S)); const blob=await new Promise(r=>pdf.getBlob(r)); syn=new File([blob],base+"_Synthese.pdf",{type:"application/pdf"}); }
+  catch(e){ syn=new File([html],base+"_Synthese.html",{type:"text/html"}); }
+  const files=[syn, new File([JSON.stringify({app:"DSP",version:APP_VERSION,data:S})],base+".dsp",{type:"application/json"})];
   for(const p of S.photos||[]){ const b=await phGet(p.id); if(b) files.push(new File([b],phName(p),{type:"image/jpeg"})); }
   try{ files.push(...await tableauFiles(slugF([S.v.nom,S.v.prenom].filter(Boolean).join(" ")))); }catch(_){ }
   return files; }

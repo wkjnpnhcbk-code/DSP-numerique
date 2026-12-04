@@ -1,7 +1,7 @@
 /* Service worker : l'application fonctionne hors connexion.
    Les données des clients ne passent jamais par ici : elles restent dans le stockage de l'appareil. */
-const CACHE = "dsp-1.2.1";
-const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+const CACHE = "dsp-1.3.0";
+const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "pdfmake.min.js", "vfs_fonts.js"];
 /* toujours télécharger depuis le serveur (jamais depuis le cache du navigateur) pour avoir la dernière version */
 const fresh = u => fetch(new Request(u, { cache: "no-store" }));
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => fresh(f).then(r => { if (r.ok) return c.put(f, r); })))).then(() => self.skipWaiting())); });
