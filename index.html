@@ -1321,7 +1321,7 @@ function recapHTML(){
   const recos=(S.recos||[]).map(r=>`<tr><td>Recommandation${r.star?" ★":""}</td><td>${esc(J([r.nom,r.prof,r.tel]))}</td></tr>`).join("");
   const B=x=>`<h4 class="sy-bar">${x}</h4>`;
   return `<table class="sy-rdv"><tr><td>Date · lieu</td><td>${esc(J([S.rdv,S.rdvLieu]))||MS}</td></tr>${recos}</table>`
-    +B("Pièces à demander")+pc+B("Mes notes · telles qu'écrites")+notes
+    +B("Pièces à demander")+pc+B("Mes notes")+notes
     +B("Informations à compléter")+(mqh?`<table class="sy-rdv">${mqh}</table>`:'<p class="sy-none">Rien à compléter</p>');
 }
 function synthHTML(){
@@ -1563,7 +1563,7 @@ function newDossier(menage){ curId="d"+Date.now(); document.getElementById("note
     inc:{}, ret:{}, dep:{}, fm:{}, ob:{}, obAutres:"", locks:{}, diag:[], bg:{}, recos:[], prop:{}, purge:{pv:"20 %",rdt:"2,5 %",ans:"10"}, pieces:{}, piecesAutres:[], rdv:"", rdvLieu:"", ent:{}, ani:{} });
   saveNow(); document.getElementById("cover").style.display="none"; go(SCR.findIndex(s=>s.num==="1.1")); }
 /* ===== Application hors connexion : stockage IndexedDB, fichier méthode, envoi au Mac ===== */
-const APP_VERSION="1.2.0";
+const APP_VERSION="1.2.1";
 let DOS={}, METH=null;
 /* Stockage doublé : IndexedDB + copie de secours dans localStorage (iPad : la connexion IndexedDB peut se perdre quand l'app passe en arrière-plan) */
 const KV=(()=>{ let p=null;
