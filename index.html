@@ -392,6 +392,7 @@ details.objd>summary{cursor:pointer;font-weight:700;color:var(--teal);padding:8p
 #synPage .sy-tag{display:inline-block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:1px 6px;margin-left:8px;border-radius:3px;vertical-align:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 #synPage .sy-tsug{background:#e3f1f3;color:#2e6b78}#synPage .sy-task{background:#fdecd8;color:#8a5a1c}#synPage .sy-tman{background:#efe9f8;color:#5b3a99}
 #synPage .sy-pc small.sy-why{color:var(--teal);font-weight:600}
+#synPage table.sy-comp td:first-child{color:#555b85;width:42%}#synPage table.sy-comp td:last-child{font-weight:600;color:var(--navy)}
 #synPage table.sy-rdv td:first-child{color:#555b85;width:30%}#synPage table.sy-rdv td:last-child{font-weight:600;color:var(--navy)}
 </style>
 </head>
@@ -836,8 +837,8 @@ function contratsHTML(){
   R.push(gen(["Prévoyance"],"Prévoyance","conditions particulières, conditions générales, cotisation actuelle",prevFull)||none("prev","Prévoyance"));
   WS().forEach(w=>{ const p=S[w]; if((p.prevcol||[]).length) R.push(row("wa","Prévoyance collective","oui",blk(esc(p.empl||"Employeur")+(hasConj()?" · "+esc(nm(w)):""),"",esc(p.prevcol.join(", "))+" — Montants : "+MS),"contrat de prévoyance de l'entreprise")); });
   const sa=S.sante||{};
-  const santeExtra=[sa.pers?esc(sa.pers)+" personne(s) couverte(s)":"",sa.sat?"satisfait : "+esc(sa.sat.toLowerCase()):""].filter(Boolean).join(" · ");
-  const sGen=gen(["Santé"],"Mutuelle santé","conditions particulières, tableau des garanties, cotisation actuelle",c=>({d:[c.benef?"Bénéficiaires : "+esc(c.benef):"",santeExtra].filter(Boolean).join(" · "),m:[]}));
+  const santeExtra=[sa.pers?esc(sa.pers)+" personne(s) couverte(s)"+(santeQuiTxt().length?" : "+esc(santeQuiTxt().join(", ")):""):"",sa.sat?"satisfait : "+esc(sa.sat.toLowerCase()):""].filter(Boolean).join(" · ");
+  const sGen=gen(["Santé"],"Mutuelle santé","conditions particulières, tableau des garanties, cotisation actuelle",c=>({d:[santeExtra,c.benef?(sa.pers?"hors dossier : ":"Bénéficiaires : ")+esc(c.benef):""].filter(Boolean).join(" · "),m:[]}));
   if(sGen) R.push(sGen);
   else if(sa.type==="Aucun"||ans("sante")==="non") R.push(row("no","Mutuelle santé","non",blk("Aucune complémentaire santé")));
   else if(sa.org||sa.type) R.push(row(E(sa.org)||E(sa.cotis)?"wa":"ok","Mutuelle santé","oui",blk((E(sa.org)?'<span class="sy-miss">Organisme à compléter</span>':esc(sa.org))+(sa.type?" · "+esc(sa.type):""),E(sa.cotis)?"Cotisation : "+MS:M(sa.cotis)+" / mois",santeExtra),"conditions particulières, tableau des garanties, cotisation actuelle"));
@@ -878,7 +879,14 @@ add(1,"2.2","Garanties personnelles",{
      <div class="g3">${SEL(p+".carM","Carence maladie",CAR)}${SEL(p+".carA","Carence accident",CAR)}${SEL(p+".carH","Carence hospitalisation",CAR)}</div>
      <div class="g3">${F(p+".cotis","Cotisation",{money:true,u:"€ / mois"})}${LF("Madelin",SEG(p+".madelin",["Oui","Non"],"sm"))}${F(p+".benef","Bénéficiaire(s) décès")}</div>`;
    const autre=p=>`<div class="g3">${ASS(p)}${F(p+".cie","Compagnie")}${F(p+".montant","Montant garanti",{money:true})}</div><div class="g3">${F(p+".effet","Date d'effet",{date:true,age:false})}${F(p+".cotis","Cotisation",{money:true,u:"€ / mois"})}${LF("Madelin",SEG(p+".madelin",["Oui","Non"],"sm"))}</div>${F(p+".benef","Bénéficiaire(s)")}`;
-   const fiche=(p,c)=>c.type==="Prévoyance"?prev(p):autre(p);
+   const sant=(p,c)=>{ const first=(S.contrats||[]).find(x=>x.type==="Santé")===c; const sa=S.sante;
+     const mem=santeMembres(), N=sa.pers==="6+"?6:Number(sa.pers)||0, qui=santeQui(), sel=qui.length;
+     return `<div class="g3">${ASS(p)}${F(p+".cie","Compagnie")}${first?SEL("sante.type","Type de contrat",["Individuel","Collectif (employeur)",...(hasConj()?["Collectif (employeur du conjoint)"]:[]),"Aucun"]):"<div></div>"}</div>
+     <div class="g3">${F(p+".effet","Date d'effet",{date:true,age:false})}${F(p+".cotis","Cotisation",{money:true,u:"€ / mois"})}${LF("Madelin",SEG(p+".madelin",["Oui","Non"],"sm"))}</div>
+     ${first?`<div class="g2" style="align-items:end">${SEL("sante.pers","Personnes couvertes",["1","2","3","4","5","6+"])}<div class="f"><span class="lab">Qui est couvert ?${N&&sel!==N?` <b style="color:var(--red)">· choisis ${N>sel?(N-sel)+" de plus":(sel-N)+" de moins"}</b>`:N?` <b style="color:#1d8a52">· ${sel} / ${N} ✓</b>`:""}</span><div class="seg sm" style="flex-wrap:wrap">${mem.map(([k,l])=>`<button data-persqui="${k}" aria-pressed="${qui.includes(k)}">${esc(l)}</button>`).join("")}</div></div></div>`:""}
+     ${F(p+".benef","Autre(s) personne(s) couverte(s) hors dossier",{ph:"ex. Monsieur (concubin)"})}
+     ${first?LF("Satisfait ?",SEG("sante.sat",["Oui","Non","Moyennement"],"sm"))+(sa.sat&&sa.sat!=="Oui"?LF("Points d'insatisfaction",MULTI("sante.insat",["Tarif","Remboursements","Services","Délais","Réseau de soins"],"sm")):""):""}`; };
+   const fiche=(p,c)=>c.type==="Prévoyance"?prev(p):c.type==="Santé"?sant(p,c):autre(p);
    return BOX("2.2","Vos garanties personnelles",GQ(fiche)+GQ_AUTRES(fiche)); }});
 
 add(1,"2.6","Patrimoine immobilier",{
@@ -971,12 +979,20 @@ add(2,"3.7","Dépendance",{
   r:()=>BOX("3.7","Dépendance",`<div class="g3">${F("dep.v","Revenu supplémentaire pour "+nm("v"),{money:true,u:"€ / mois"})}${hasConj()?F("dep.c","pour "+nm("c"),{money:true,u:"€ / mois"}):"<div></div>"}${F("dep.a","pour un parent",{money:true,u:"€ / mois"})}</div>`)
    +LOCK("dep","En cas de perte d'autonomie, vous souhaitez :",[[`Un complément à vie pour ${nm("v")}`,()=>eur(n("dep.v"))+" / mois"],...(hasConj()?[[`Pour ${nm("c")}`,()=>eur(n("dep.c"))+" / mois"]]:[])])});
 
+/* Santé : membres du foyer et personnes couvertes */
+function santeMembres(){ return [...WS().map(w=>[w,nm(w)]),...(S.enfants||[]).map((e,i)=>["e"+i,e.prenom||"Enfant "+(i+1)])]; }
+function santeQui(){ const sa=S.sante||{}, mem=santeMembres(), N=sa.pers==="6+"?6:Number(sa.pers)||0;
+  if(N&&N>=mem.length&&!(sa.persQui||[]).length) return mem.map(m=>m[0]);
+  return (sa.persQui||[]).filter(k=>mem.some(m=>m[0]===k)); }
+function santeQuiTxt(){ const mem=santeMembres(); return santeQui().map(k=>{ if(k==="v"||k==="c"){ const p=S[k], a=age(p.naiss); return [p.nom,p.prenom].filter(Boolean).join(" ")+(a!=null?" ("+a+" ans)":""); } const e=(S.enfants||[])[Number(k.slice(1))]||{}; const a=e.naiss?age(e.naiss):null; return [e.nom,e.prenom].filter(Boolean).join(" ")+(a!=null?" ("+a+" ans)":""); }); }
 const NIV=["Aucun","Modéré","Important"];
 const POSTE=(k,titre,icon,det)=>`<div class="item" style="border-left-color:${S.sante[k].niv==="Important"?"var(--red)":S.sante[k].niv==="Modéré"?"var(--teal)":"var(--line)"}"><div class="ih" style="cursor:default;grid-template-columns:1fr auto"><span><b>${titre}</b><small>${icon}</small></span>${SEG("sante."+k+".niv",NIV,"sm")}</div>${S.sante[k].niv&&S.sante[k].niv!=="Aucun"?`<div class="ib">${det}</div>`:""}</div>`;
 add(2,"3.8","Santé : contrat et besoins",{
-  r:()=>BOX("3.8","Votre complémentaire santé actuelle",`<div class="g3">${F("sante.org","Organisme")}${SEL("sante.type","Type de contrat",["Individuel","Collectif (employeur)",...(hasConj()?["Collectif (employeur du conjoint)"]:[]),"Aucun"])}${F("sante.cotis","Cotisation",{money:true,u:"€ / mois"})}</div>
-    <div class="g2">${SEL("sante.pers","Personnes couvertes",["1","2","3","4","5","6+"])}${LF("Satisfait ?",SEG("sante.sat",["Oui","Non","Moyennement"],"sm"))}</div>
-    ${S.sante.sat&&S.sante.sat!=="Oui"?LF("Points d'insatisfaction",MULTI("sante.insat",["Tarif","Remboursements","Services","Délais","Réseau de soins"],"sm")):""}`)
+  r:()=>(()=>{ const sa=S.sante, c=(S.contrats||[]).find(x=>x.type==="Santé")||{};
+     const rec=[c.cie||sa.org,sa.type,(c.cotis||sa.cotis)?eur(Number(c.cotis||sa.cotis))+" / mois":"",sa.pers?sa.pers+" personne"+(sa.pers==="1"?"":"s")+(santeQui().length?" ("+santeQui().map(k=>(santeMembres().find(m=>m[0]===k)||[])[1]).join(", ")+")":""):"",c.benef?"+ "+c.benef:""].filter(Boolean).join(" · ");
+     return BOX("3.8","Avant de commencer",`<p class="lead" style="margin-top:0">Contrat actuel (saisi dans l'actif, fiche Mutuelle) : <b>${rec?esc(rec):"aucun renseigné"}</b></p>
+       <div class="qa"><span><b>On cherche un contrat pour le remplacer, pour les mêmes personnes ?</b></span>${SEG("sante.remp",["Oui","Non"],"sm")}</div>
+       ${sa.remp==="Non"?F("sante.rempQ","Précisez",{ph:"ex. ajouter Monsieur, seulement les enfants, compléter le contrat collectif…"}):""}`); })()
    +BOX("","Besoins par poste",`<p class="lead">Pour chaque poste, choisis le niveau de besoin avec le client. Le détail s'ouvre dès qu'il y a un besoin.</p>
     ${POSTE("cour","Soins courants","généraliste, spécialistes, pharmacie",`<div class="g2">${LF("Consultations par an (foyer)",SEG("sante.cour.gen",["0 à 2","3 à 5","6 à 10","Plus de 10"],"sm"))}${LF("Spécialistes avec dépassements ?",SEG("sante.cour.spe",["Oui","Non"],"sm"))}</div>`)}
     ${POSTE("opt","Optique","lunettes, lentilles",`<div class="g3">${SEL("sante.opt.port","Porteurs dans le foyer",["1","2","3","4","5+"])}${LF("Lentilles ?",SEG("sante.opt.lent",["Oui","Non"],"sm"))}${SEL("sante.opt.ren","Renouvellement",["Tous les ans","Tous les 2 ans","Plus rarement"])}</div>`)}
@@ -1157,6 +1173,7 @@ document.addEventListener("click",e=>{
     rerender(); scheduleSave(); return; }
   if(d.seg){ set(d.seg,d.v); { const m=d.seg.match(/^([vc])\.releve$/); if(m){ const t=releveName(m[1]); S.pieces[t]=d.v==="À fournir"?"ask":d.v==="Apporté"?"ok":undefined; } } if(/^[vc]\.fisc$/.test(d.seg)) S[d.seg[0]].fiscManual=true; if(/^[vc]\.(statut|activite|gerance|impo)$/.test(d.seg)) applyFisc(); if(d.seg==="mPrec") S.mPrec=Number(d.v); rerender(); return; }
   if(d.prop){ S.prop[d.prop]=!S.prop[d.prop]; refresh(); return; }
+  if(d.persqui){ const q=santeQui(); const i=q.indexOf(d.persqui); if(i>=0) q.splice(i,1); else q.push(d.persqui); S.sante.persQui=q; refresh(); return; }
   if(d.fiscauto){ S[d.fiscauto].fiscManual=false; applyFisc(); rerender(); return; }
   if(d.psel!=null){ const i=Number(d.psel); S.prodSel=S.prodSel===i?null:i; rerender(); return; }
   if(d.padd){ S.produits.push({env:d.padd,type:d.type}); S.prodSel=S.produits.length-1; rerender(); return; }
@@ -1271,6 +1288,30 @@ function phSynthHTML(){ const ph=S.photos||[]; if(!ph.length) return "";
   return `<section><div class="sy-sh"><h2>9. Documents photographiés (${ph.length})</h2></div><p class="sy-none" style="margin:0 0 10px">Les photos partent aussi en fichiers séparés avec « Tout envoyer au Mac ».</p><div class="sy-ph">${PH_CATS.map(c=>ph.filter(p=>p.cat===c.k).map(p=>`<figure><img data-pid="${p.id}" alt="${esc(phName(p))}"><figcaption>${esc(phName(p))}</figcaption></figure>`).join("")).join("")}</div></section>`; }
 
 /* ===== Synthèse détaillée (ligne par ligne, pour ressaisie bureau) ===== */
+/* Compléments : toute information saisie qui n'apparaît pas encore dans la partie de la synthèse est ajoutée à la fin de cette partie */
+const COMP_MAP=[[/^1\./,1],[/^2\.1/,2],[/^2\.2/,3],[/^2\.6/,4],[/^2\.[79]/,5],[/^3/,6],[/^4/,7],[/^5/,7]];
+const COMP_SKIP=/^(Contrats de |Verrouillages|ARGENT IMMÉDIAT|REVENU À GARANTIR|Revenus du foyer|Budget : revenus du foyer|Valeur totale|Capital restant dû|Patrimoine net|Recommandation|Enveloppe|Épargne transférable)/;
+/* informations rangées ailleurs dans la synthèse que dans le récapitulatif */
+const COMP_MOVE=[[/^(Profession|CSP|Statut|Forme juridique|Activité|Imposition|Gérance|SIREN \/ SIRET|Employeur|Depuis le)$/,2],[/^Profil /,1]];
+function compTok(s){ return String(s).toLowerCase().replace(/[  ]/g," ").replace(/(\d) (?=\d{3}\b)/g,"$1").split(/[^a-z0-9àâäçéèêëîïôöùûüœ\/%,.-]+/).map(x=>x.replace(/^[.,-]+|[.,-]+$/g,"")).filter(x=>x.length>=4||/\d{2,}/.test(x)).filter(x=>!/^(avec|pour|dans|mois|depuis|vous|votre|plus|sans|être|fait|part|franchise|jours?)$/.test(x)); }
+function compHTML(n,secHtml){
+  const chOf=([t,l])=>{ const mv=COMP_MOVE.find(([r])=>r.test(l)); if(mv) return mv[1]; const m=COMP_MAP.find(([r])=>r.test(t)); return m?m[1]:0; };
+  const items=(recapTxt.items||[]).filter(x=>chOf(x)===n);
+  const txt=secHtml.replace(/<[^>]+>/g," ").replace(/&nbsp;|[  ]/g," ").replace(/(\d) (?=\d{3}\b)/g,"$1").toLowerCase();
+  const rows=[];
+  const word=s=>{ const w=String(s).toLowerCase().trim(); return w.length>0&&new RegExp("(^|[^a-z0-9àâäçéèêëîïôöùûü])"+w.replace(/[.*+?^${}()|[\]\\\/]/g,"\\$&")+"($|[^a-z0-9àâäçéèêëîïôöùûü])").test(txt); };
+  const shown=s=>{ let tk=compTok(s); if(!tk.length) return /^[a-zà-ü0-9 ]{1,6}$/i.test(s.trim())&&!/^(oui|non)$/i.test(s.trim())?word(s):null; return tk.filter(x=>txt.includes(x)).length/tk.length>=0.7; };
+  items.forEach(([t,l,v,who])=>{ if(COMP_SKIP.test(l)||/^Pas concerné/.test(v)) return;
+    if(/^PPE /.test(l)&&!/: oui/.test(v)) return; /* PPE : seulement si une réponse est oui */ if(/^[—\s\/%·]*$/.test(v)) return;
+    const parts=v.split(" · ").filter(pt=>!/^à charge : non$|^part .+ \d+ %$/.test(pt)); if(!parts.length) return; let keep=parts.filter(pt=>shown(pt)===false);
+    if(/^Carrière /.test(l)&&keep.length) keep=parts;
+    if(parts.every(pt=>shown(pt)===null)){ if(shown(l+" "+v)) return; keep=parts; }
+    if(!keep.length) return;
+    const lab=l+(who&&n<=2&&!l.includes(who)?" · "+who:"");
+    rows.push([esc(lab),esc(keep.join(" · "))]); });
+  if(!rows.length) return "";
+  return `<h3>Autres informations saisies</h3><table class="sy-comp"><tbody>${rows.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</tbody></table>`;
+}
 function recapHTML(){
   const MS='<span class="sy-miss">à compléter</span>', E=v=>v==null||String(v).trim()==="";
   const J=a=>a.filter(Boolean).join(" · ");
@@ -1324,6 +1365,32 @@ function recapHTML(){
     +B("Pièces à demander")+pc+B("Mes notes")+notes
     +B("Informations à compléter")+(mqh?`<table class="sy-rdv">${mqh}</table>`:'<p class="sy-none">Rien à compléter</p>');
 }
+/* Santé : tout ce qui sert à chiffrer, regroupé (seulement ce qui est rempli) */
+function santeChiffrage(){
+  const sa=S.sante||{}, yn=v=>v==="Oui"?"oui":v==="Non"?"non":v, J=a=>a.filter(Boolean).join(" · ");
+  const rows=[];
+  const ctr=(S.contrats||[]).filter(c=>/santé|mutuelle/i.test(c.type||""));
+  const c0=ctr[0]||{};
+  const cur=J([c0.cie||sa.org,sa.type,(c0.cotis||sa.cotis)?eur(Number(c0.cotis||sa.cotis))+" / mois":"",sa.sat?"satisfait : "+yn(sa.sat).toLowerCase():""]);
+  if(cur) rows.push(["Contrat actuel",cur]);
+  if((sa.insat||[]).length) rows.push(["Points d'insatisfaction",sa.insat.join(", ")]);
+  const ben=ctr.map(c=>c.benef).filter(Boolean).join(" ; ");
+  if(sa.pers||ben) rows.push(["Personnes couvertes",J([sa.pers?sa.pers+" personne"+(sa.pers==="1"?"":"s"):"",...santeQuiTxt(),ben?"hors dossier : "+ben:""])]);
+  if(sa.remp) rows.push(["Remplacer le contrat actuel, mêmes personnes",sa.remp==="Oui"?"oui":J(["non",sa.rempQ])]);
+  const pp=WS().map(w=>{ const p=S[w], a=age(p.naiss); return [p.nom,p.prenom].filter(Boolean).join(" ")+(a!=null?" ("+a+" ans)":""); })
+    .concat((S.enfants||[]).filter(e=>e.charge==="Oui").map(e=>[e.nom,e.prenom].filter(Boolean).join(" ")+(e.naiss&&age(e.naiss)!=null?" ("+age(e.naiss)+" ans)":"")));
+  if(pp.filter(x=>x.trim()).length) rows.push(["Âges du foyer",pp.filter(x=>x.trim()).join(" · ")]);
+  [["cour","Soins courants",x=>[x.gen&&"consultations "+x.gen+" / an",x.spe&&"spécialistes avec dépassements : "+yn(x.spe)]],
+   ["opt","Optique",x=>[x.port&&x.port+" porteur(s)",x.lent&&"lentilles : "+yn(x.lent),x.ren&&"renouvellement "+x.ren.toLowerCase()]],
+   ["dent","Dentaire",x=>[x.soins&&"soins prévus : "+yn(x.soins),x.proth&&"prothèses / implants : "+yn(x.proth),x.ortho&&"orthodontie enfants : "+yn(x.ortho)]],
+   ["hosp","Hospitalisation",x=>[x.chambre&&"chambre particulière : "+yn(x.chambre),x.dep&&"libre choix du chirurgien : "+yn(x.dep)]],
+   ["aud","Audition",x=>[x.app,x.qui]],
+   ["douce","Médecine douce",x=>[x.seances&&x.seances+" séance(s) / an",(x.types||[]).join(", ")]]
+  ].forEach(([k,l,f])=>{ const x=sa[k]||{}; const d=J([x.niv?"besoin "+x.niv.toLowerCase():"",...f(x)]); if(d) rows.push([l,d]); });
+  if(S.ob&&S.ob.sniv) rows.push(["Niveau souhaité",S.ob.sniv]);
+  if(!rows.length) return "";
+  return `<h3>Santé · pour chiffrer</h3><table class="sy-comp"><tbody>${rows.map(([a,b])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</tbody></table>`;
+}
 function synthHTML(){
   const MS='<span class="sy-miss">à compléter</span>';
   const M=v=>(v===undefined||v===null||v==="")?"":eur(Number(v));
@@ -1334,7 +1401,9 @@ function synthHTML(){
   const kv=rows=>`<table>${rows.filter(Boolean).map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>`;
   const kvn=rows=>`<table>${rows.filter(r=>r&&r[1]!=="—"&&r[1]!=="").map(([a,b,t])=>`<tr${t?' class="sy-tot"':""}><td>${a}</td><td class="sy-n">${b}</td></tr>`).join("")}</table>`;
   const NOTE=i=>{ const t=(S.notesCh||{})["c"+i]; return t&&String(t).trim()?`<div class="sy-note"><b>✎ Note — chapitre ${i} · ${esc(CHT[i-1])}</b><div>${esc(String(t).trim()).replace(/\n/g,"<br>")}</div></div>`:""; };
-  const sec=(t,body,nt="")=>`<section><div class="sy-sh"><h2>${t}</h2><button data-sycopy>Copier</button></div>${nt}${body}</section>`;
+  try{ recapTxt(); }catch(_){ recapTxt.items=[]; }
+  const sec=(t,body,nt="")=>{ const n=Number((t.match(/^(\d)\./)||[])[1]); const cp=n&&n<=7?compHTML(n,body):"";
+    return `<section><div class="sy-sh"><h2>${t}</h2><button data-sycopy>Copier</button></div>${nt}${body}${cp}</section>`; };
   const ageTxt=d=>d?esc(d)+(age(d)!=null?" ("+age(d)+" ans)":""):MS;
   SCR.filter(s=>s.ch===3).forEach(s=>{ try{ s.r(); }catch(_){ } });
   let h=`<header><div><h1>${esc(synName())}</h1><div class="sy-sub">Découverte sociale et patrimoniale · synthèse détaillée</div></div><div class="sy-meta">Exportée le ${new Date().toLocaleDateString("fr-FR")}${S.rdvLieu?"<br>Prochain RDV : "+esc(S.rdvLieu):""}</div></header>`;
@@ -1396,7 +1465,7 @@ function synthHTML(){
   const slg=["Important","Modéré","Aucun"].map(nv=>[nv,sl.filter(x=>x[1]===nv).map(x=>x[0]).join(" · ")]).filter(x=>x[1]);
   const etu=(S.enfants||[]).filter(e=>e.etuCap||e.etuBa).map(e=>["Études "+esc(e.prenom||""),esc(J([e.etuCap?M(e.etuCap):"",e.etuBa?M(e.etuBa)+" / an":"",e.etuAge?"à "+e.etuAge+" ans":""]))]);
   const dep=[S.dep.v?["Dépendance "+esc(nm("v")),M(S.dep.v)+" / mois"]:null,hasConj()&&S.dep.c?["Dépendance "+esc(nm("c")),M(S.dep.c)+" / mois"]:null,S.dep.a?["Dépendance parent",M(S.dep.a)+" / mois"]:null].filter(Boolean);
-  h+=sec("6. Besoins exprimés",`<div class="sy-kv"><div><h3>Décès · argent immédiat</h3>${L1}<h3>Décès · revenus de la famille</h3>${L2}${etu.length?"<h3>Études des enfants</h3>"+kvn(etu):""}</div><div><h3>Arrêt de travail · ${esc(nm("v"))}</h3>${R1}<h3>Invalidité · ${esc(nm("v"))}</h3>${R2}<h3>Retraite</h3>${R3}${sl.length?"<h3>Santé · niveaux de besoin</h3>"+kv(slg):""}${dep.length?"<h3>Dépendance</h3>"+kvn(dep):""}</div></div>`,NOTE(3));
+  h+=sec("6. Besoins exprimés",`<div class="sy-kv"><div><h3>Décès · argent immédiat</h3>${L1}<h3>Décès · revenus de la famille</h3>${L2}${etu.length?"<h3>Études des enfants</h3>"+kvn(etu):""}</div><div><h3>Arrêt de travail · ${esc(nm("v"))}</h3>${R1}<h3>Invalidité · ${esc(nm("v"))}</h3>${R2}<h3>Retraite</h3>${R3}${dep.length?"<h3>Dépendance</h3>"+kvn(dep):""}</div></div>`+santeChiffrage(),NOTE(3));
   /* 6. Fiscal, pièces, notes */
   const fis=[]; const tmi=(Number(String(S.tmi||"").replace(/[^\d]/g,""))||0)/100;
   WS().forEach(w=>{ const p=S[w], B=Number(p.benef??p.rpro)||0; if(!B) return;
@@ -1468,7 +1537,10 @@ document.addEventListener("keydown",e=>{
 function showCover(){ saveNow(); document.getElementById("cover").style.display="flex"; renderCover(); }
 /* ===== récapitulatif texte ===== */
 function recapTxt(){
-  const L=[], T=t=>L.push("","== "+t+" =="), A=(l,v)=>{ if(v===undefined||v===null||v===""||v===false||(Array.isArray(v)&&!v.length)) return; L.push("• "+l+" : "+(Array.isArray(v)?v.join(", "):v)); }, M=v=>(v===undefined||v===null||v==="")?"":eur(Number(v));
+  const L=[], IT=[]; let curT=""; const T=t=>{ curT=t; L.push("","== "+t+" =="); }, A=(l,v)=>{ if(v===undefined||v===null||v===""||v===false||(Array.isArray(v)&&!v.length)) return; const s=Array.isArray(v)?v.join(", "):String(v); L.push("• "+l+" : "+s);
+    let who=""; if(/^(Date de naissance|Nom de naissance|Lieu de naissance|Profession|CSP|Statut|Forme juridique|Activité|Imposition|Gérance|SIREN \/ SIRET|Employeur|Depuis le|Portable|Email|N° client AXA|Relevé de carrière|1re activité|Caisse|Régime de base|Classe de cotisation|Prévoyance collective|En tenir compte|Retraite collective|Contact RH|Catégorie fiscale|Revenus professionnels|Revenus immobiliers|Revenus mobiliers|Autres revenus)$/.test(l))
+      for(let i=L.length-2;i>=0&&!/^== /.test(L[i]);i--){ if(/^— /.test(L[i])){ who=L[i].slice(2).replace(/^(Client|Conjoint) : /,"").split(" (")[0]; break; } }
+    IT.push([curT,l,s,who]); }, M=v=>(v===undefined||v===null||v==="")?"":eur(Number(v));
   const yes=v=>v==null?"":v==="Oui"?"oui":v==="Non"?"non":v;
   const NC=i=>{ const t=(S.notesCh||{})["c"+i]; if(t&&String(t).trim()) L.push("","✎ Note — chapitre "+i+" ("+CHT[i-1]+") :",String(t).trim()); };
   SCR.filter(s=>s.ch===3).forEach(s=>{ try{ s.r(); }catch(_){ } });
@@ -1505,7 +1577,7 @@ function recapTxt(){
   T("2.7 PATRIMOINE MOBILIER");
   Object.entries(ENV).forEach(([k,e])=>{ const ps=S.produits.filter(x=>x.env===k); L.push("— "+e.t+" ("+e.s+") : "+M(K.envTot(k)));
     ps.forEach(x=>A(x.nom?x.nom+" ("+x.type+")":x.type,[x.det,x.org,x.enc?M(x.enc):"",x.date?"ouvert en "+x.date:"",x.vr?"versements "+M(x.vr)+" / mois":"",x.uc?"UC "+x.uc:"",x.clause,x.obj].filter(Boolean).join(" · "))); });
-  A("Précaution retenue",S.mPrec+" mois de revenus"); A("Épargne transférable",M(K.transf())); A("Règles proposées au client",Object.keys(S.prop||{}).filter(k=>S.prop[k]).map(k=>"règle "+k));
+  A("Précaution retenue",S.mPrec+" mois de revenus"); A("Épargne transférable",M(K.transf())); A("Proposé au client",Object.keys(S.prop||{}).filter(k=>S.prop[k]).map(k=>({1:"épargne de précaution de "+S.mPrec+" mois de revenus",2:"1 assurance-vie par membre du foyer",3:"purge régulière des plus-values"}[k]||"règle "+k)));
   T("2.9 PROFIL INVESTISSEUR");
   WS().forEach(w=>{ const pr=S.profil[w]||{}; if(Object.keys(pr).length) L.push("— "+nm(w)+" : "+Object.values(pr).join(" / ")); });
   NC(2); T("3. BESOINS");
@@ -1522,7 +1594,8 @@ function recapTxt(){
   A("Dépendance "+nm("v"),S.dep.v?M(S.dep.v)+" / mois":""); if(hasConj()) A("Dépendance "+nm("c"),S.dep.c?M(S.dep.c)+" / mois":""); A("Dépendance parent",S.dep.a?M(S.dep.a)+" / mois":"");
   A("Verrouillages validés",Object.keys(S.locks||{}).filter(k=>S.locks[k]).map(k=>({deces:"décès",aat:"arrêt / invalidité",ret:"retraite",dep:"dépendance"}[k]||k)));
   T("3.8 SANTÉ");
-  const sa=S.sante||{}; A("Contrat actuel",[sa.org,sa.type,sa.cotis?M(sa.cotis)+" / mois":"",sa.pers?sa.pers+" personne(s)":"",sa.sat?"satisfait : "+sa.sat.toLowerCase():""].filter(Boolean).join(" · ")); A("Insatisfactions",sa.insat);
+  const sa=S.sante||{}, c0=(S.contrats||[]).find(x=>x.type==="Santé")||{}; A("Contrat actuel",[c0.cie||sa.org,sa.type,(c0.cotis||sa.cotis)?M(c0.cotis||sa.cotis)+" / mois":"",sa.pers?sa.pers+" personne(s)":"",santeQuiTxt().join(", "),sa.sat?"satisfait : "+sa.sat.toLowerCase():""].filter(Boolean).join(" · ")); A("Insatisfactions",sa.insat);
+  A("Remplacer le contrat actuel, mêmes personnes",sa.remp?(sa.remp==="Oui"?"oui":["non",sa.rempQ].filter(Boolean).join(" · ")):"");
   [["cour","Soins courants",x=>[x.gen&&"consultations "+x.gen,x.spe&&"dépassements "+yes(x.spe)]],["opt","Optique",x=>[x.port&&x.port+" porteur(s)",x.lent&&"lentilles "+yes(x.lent),x.ren]],["dent","Dentaire",x=>[x.soins&&"soins "+yes(x.soins),x.proth&&"prothèses "+yes(x.proth),x.ortho&&"orthodontie "+yes(x.ortho)]],["hosp","Hospitalisation",x=>[x.chambre&&"chambre particulière "+yes(x.chambre),x.dep&&"dépassements "+yes(x.dep)]],["aud","Audition",x=>[x.app,x.qui]],["douce","Médecine douce",x=>[x.seances&&x.seances+" séance(s) / an",(x.types||[]).join(", ")]]].forEach(([k,l,f])=>{ const x=sa[k]||{}; if(x.niv) A(l,[x.niv,...(x.niv!=="Aucun"?f(x):[])].filter(Boolean).join(" · ")); });
   NC(3); T("4. PROFIL DE RISQUE ET OBJECTIFS");
   prioTxt().forEach(([a,b])=>A("Priorité · "+a,b));
@@ -1543,6 +1616,7 @@ function recapTxt(){
   if((S.photos||[]).length) A("Documents photographiés",(S.photos||[]).map(phName)); A("Prochain rendez-vous",[S.rdv,S.rdvLieu].filter(Boolean).join(" · "));
   NC(6);
   if(S.notes) { T("NOTES DE L'ENTRETIEN (ancienne version)"); L.push(S.notes); }
+  recapTxt.items=IT;
   return L.join("\n"); }
 function copyTxt(t){ const ok=document.getElementById("cpOk"); const done=()=>{ ok.textContent="Copié ✓"; setTimeout(()=>ok.textContent="",2500); };
   try{ navigator.clipboard.writeText(t).then(done,()=>fallback()); }catch(_){ fallback(); }
@@ -1564,7 +1638,7 @@ function newDossier(menage){ curId="d"+Date.now(); document.getElementById("note
     inc:{}, ret:{}, dep:{}, fm:{}, ob:{}, obAutres:"", locks:{}, diag:[], bg:{}, recos:[], prop:{}, purge:{pv:"20 %",rdt:"2,5 %",ans:"10"}, pieces:{}, piecesAutres:[], rdv:"", rdvLieu:"", ent:{}, ani:{} });
   saveNow(); document.getElementById("cover").style.display="none"; go(SCR.findIndex(s=>s.num==="1.1")); }
 /* ===== Application hors connexion : stockage IndexedDB, fichier méthode, envoi au Mac ===== */
-const APP_VERSION="1.3.1";
+const APP_VERSION="1.4.0";
 let DOS={}, METH=null;
 /* Stockage doublé : IndexedDB + copie de secours dans localStorage (iPad : la connexion IndexedDB peut se perdre quand l'app passe en arrière-plan) */
 const KV=(()=>{ let p=null;
