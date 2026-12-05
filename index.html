@@ -1342,7 +1342,8 @@ function synthHTML(){
   const pers=WS().map(w=>{ const p=S[w]; const tns=isTNS(w);
     return `<div><div class="sy-person">${esc([p.nom,p.prenom].filter(Boolean).join(" ")||nm(w))} · ${w==="v"?"client":"conjoint"}</div>`+kv([
       ["Date de naissance",ageTxt(p.naiss)], ["Lieu de naissance",X(p.lieu)], p.nomnaiss?["Nom de naissance",esc(p.nomnaiss)]:null,
-      ["Téléphone",X(p.port)], ["Email",X(p.email)]])+`</div>`; }).join("");
+      ["Téléphone",X(p.port)], ["Email",X(p.email)],
+      ["Fumeur",X(p.fum)], ["Sport",p.sport?esc(p.sport+(p.sport!=="Aucun"&&p.sportQ?" · "+p.sportQ:"")):MS], ["Antécédents médicaux",X(p.atcd)]])+`</div>`; }).join("");
   const car=WS().map(w=>{ const p=S[w]; const tns=isTNS(w); const rs=S.pieces[releveName(w)];
     return `<div><div class="sy-person">${esc([p.nom,p.prenom].filter(Boolean).join(" ")||nm(w))}</div>`+kv([
       ["Profession",X(p.prof)],
@@ -1563,7 +1564,7 @@ function newDossier(menage){ curId="d"+Date.now(); document.getElementById("note
     inc:{}, ret:{}, dep:{}, fm:{}, ob:{}, obAutres:"", locks:{}, diag:[], bg:{}, recos:[], prop:{}, purge:{pv:"20 %",rdt:"2,5 %",ans:"10"}, pieces:{}, piecesAutres:[], rdv:"", rdvLieu:"", ent:{}, ani:{} });
   saveNow(); document.getElementById("cover").style.display="none"; go(SCR.findIndex(s=>s.num==="1.1")); }
 /* ===== Application hors connexion : stockage IndexedDB, fichier méthode, envoi au Mac ===== */
-const APP_VERSION="1.3.0";
+const APP_VERSION="1.3.1";
 let DOS={}, METH=null;
 /* Stockage doublé : IndexedDB + copie de secours dans localStorage (iPad : la connexion IndexedDB peut se perdre quand l'app passe en arrière-plan) */
 const KV=(()=>{ let p=null;
