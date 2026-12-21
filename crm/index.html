@@ -8320,7 +8320,7 @@ var qrcode = function() {
 </div>
 <script>
 (function(){
-  var CRM_VERSION = '2.3.0 (21/12/2026)';
+  var CRM_VERSION = '2.3.1 (21/12/2026)';
   var BASE_FILE = 'crm_base.json', NAV_FILE = 'crm_navigateur.json', SUIVI_FILE = 'mon_suivi_prospection.json';
   var SKIP = ['prospection_finistere_suivi_v1'];
   var $ = function(id){ return document.getElementById(id); };
@@ -8377,22 +8377,6 @@ var qrcode = function() {
     }catch(e){ console.warn('DSP_DB', e); }
     $('crmBoot').remove();
     try{ var h1 = document.querySelector('header.app h1'); if(h1){ var vb = document.createElement('span'); vb.textContent = 'v' + CRM_VERSION.split(' ')[0]; vb.style.cssText = 'margin-left:10px;font-size:13px;font-weight:700;background:#fff;color:#00008f;border-radius:999px;padding:2px 10px;vertical-align:middle;'; h1.appendChild(vb); } }catch(e){}
-    var badge = document.createElement('div');
-    badge.id = 'crmDirBadge';
-    badge.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9999;background:#fff;border:1px solid #d4d6e8;border-radius:10px;padding:8px 12px;font:13px/1.4 "Segoe UI",Arial,sans-serif;color:#1d1d9b;box-shadow:0 4px 16px rgba(0,0,143,.10);';
-    document.body.appendChild(badge);
-    async function refreshBadge(){
-      var when = '';
-      try{ var f = await (await dir.getFileHandle(SUIVI_FILE)).getFile(); when = new Date(f.lastModified).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){ when = 'introuvable'; }
-      badge.innerHTML = '';
-      var t = document.createElement('span');
-      t.textContent = '📁 Dossier « ' + dir.name + ' » › ' + SUIVI_FILE + ' · enregistré le ' + when + ' · version ' + CRM_VERSION.split(' ')[0] + ' ';
-      var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = 'Changer de dossier';
-      bt.style.cssText = 'font:inherit;border:0;background:none;color:#00008f;text-decoration:underline;cursor:pointer;padding:0;';
-      bt.addEventListener('click', async function(){ try{ await choose(); location.reload(); }catch(e){} });
-      badge.appendChild(t); badge.appendChild(bt);
-    }
-    refreshBadge(); setInterval(refreshBadge, 30000);
   }
   function extract(src, name){
     var m = src.indexOf('const ' + name + ' = ');
