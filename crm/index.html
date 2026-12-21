@@ -5980,6 +5980,213 @@ setTimeout(()=>{ try{ if(localStorage.getItem(PL_VU_KEY)!==plKey(plMonday(new Da
 @media(max-width:1000px){.pl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}`; document.head.appendChild(st); })();
 try{ renderToday(); }catch(e){}
 
+// ================= v3.0 : « Mon prochain geste » =================
+const OBJ_KEY = 'crm_objectifs_v1';
+function v3Obj(){ try{ const o = JSON.parse(localStorage.getItem(OBJ_KEY)||'null'); if(o && o.appels) return o; }catch(e){} return {appels:60, rdv:8}; }
+const v3Days = (a,b)=>Math.round((new Date(b+'T12:00:00') - new Date(a+'T12:00:00'))/864e5);
+const v3Plus = (k,n)=>{ const d = new Date(k+'T12:00:00'); d.setDate(d.getDate()+n); return dayKey(d); };
+const V3_STEPS_P = [{j:2,t:'mail',lab:'Mail « bien reçu ? »'},{j:7,t:'appel',lab:'Appeler : lever les objections'},{j:15,t:'appel',lab:'Dernier appel de relance'},{j:30,t:'clore',lab:'Signé, refusé ou perdu ?'}];
+const V3_STEPS_D = [{j:3,t:'mail',lab:'Relancer les documents'},{j:7,t:'appel',lab:'Appeler pour les documents'},{j:14,t:'appel',lab:'Dernier rappel pour les documents'}];
+function v3Cad(rec, kind){
+  const tk = dayKey(new Date());
+  let base = '', steps = null, key = kind==='P' ? 'cadP' : 'cadD';
+  if(kind==='P'){
+    if(rec.client || rec.statut==='perdu') return null;
+    const op = (rec.propos||[]).filter(p=>p.etat==='propose'); if(!op.length) return null;
+    base = op.map(p=>String(p.date||'').slice(0,10)).filter(Boolean).sort().pop() || tk; steps = V3_STEPS_P;
+  } else {
+    if(rec.client || rec.statut==='perdu' || rec.docsRecus || (rec.propos||[]).length) return null;
+    const m = (rec.notes||[]).filter(n=>/^Mail envoyé — .*(document|étude)/i.test(n.t||'')).pop(); if(!m) return null;
+    base = String(m.d).slice(0,10); steps = V3_STEPS_D;
+  }
+  let c = rec[key] && rec[key].base===base ? rec[key] : null;
+  if(!c){ const age = v3Days(base, tk); let n = 0; steps.forEach((s,i)=>{ if(s.j<=age) n = i; });
+    const rel = (rec.notes||[]).some(x=>String(x.d).slice(0,10)>base && /relance|relancé|mail envoyé/i.test(x.t||''));
+    c = {base, n:Math.min(n, rel ? steps.length-1 : steps.length-2), until:'', last:''}; }
+  if(c.n>=steps.length) return {kind, c, key, step:null, due:false, base};
+  const st = steps[c.n]; let dd = v3Plus(base, st.j); if(c.last && dd<v3Plus(c.last,2)) dd = v3Plus(c.last,2); if(c.until && c.until>dd) dd = c.until;
+  return {kind, c, key, step:st, dueDate:dd, due:dd<=tk, base, age:v3Days(base, tk)};
+}
+function v3StepDone(id, cad, note){
+  const rec = getRec(id), c = Object.assign({}, cad.c); c.n++; c.last = dayKey(new Date()); c.until = ''; rec[cad.key] = c;
+  if(note) rec.notes.push({d:new Date().toISOString(), t:note}); rec.date = new Date().toISOString(); scheduleSave();
+}
+function v3Later(id, cad, j){ const rec = getRec(id), c = Object.assign({}, cad.c); c.until = isoDayPlus(j); rec[cad.key] = c; scheduleSave(); }
+// une relance automatique compte comme une suite : plus de « Prochaine étape ? » ni de dossier orphelin
+const _aUneSuiteV2 = aUneSuite;
+aUneSuite = function(rec){ if(_aUneSuiteV2(rec)) return true; const p = v3Cad(rec,'P'), d = v3Cad(rec,'D'); return !!((p && p.step) || (d && d.step)); };
+function v3Orphelins(){ return DATA.filter(d=>{ const r = STATE[d.id]; return r && enCours(getRec(d.id)) && !aUneSuite(getRec(d.id)); }); }
+function v3Gestes(){
+  const tk = dayKey(new Date()), dem = v3Plus(tk,1), best = {}, push = g=>{ if(!best[g.id] || best[g.id].score<g.score) best[g.id] = g; };
+  const dosMap = {}; try{ dossiersData().forEach(x=>dosMap[x.d.id]=x); }catch(e){}
+  DATA.forEach(d=>{
+    const r = STATE[d.id]; if(!r || r.statut==='pas') return; const rec = getRec(d.id);
+    const P = v3Cad(rec,'P'), D = v3Cad(rec,'D'), auto = (P&&P.step)||(D&&D.step);
+    if(P && P.step && P.due){ const an = f22Annuel(rec), ops = f22Open(rec);
+      push({id:d.id, d, kind:'PROPOSITION', cls:'p', cad:P, val:an, pts:f22Pts(rec), score:1e5+an+P.age, why:ops.map(p=>p.type+(p.produit?' '+p.produit:'')).join(' + ')+' · proposée il y a '+P.age+' j', act:P.step}); }
+    else if(D && D.step && D.due){
+      push({id:d.id, d, kind:'DOCUMENTS', cls:'d', cad:D, score:5e4+D.age*100, why:((rec.docsDemandes||[]).length?(rec.docsDemandes.length+' document'+(rec.docsDemandes.length>1?'s':'')+' demandé'+(rec.docsDemandes.length>1?'s':'')):'Documents demandés')+' il y a '+D.age+' j', act:D.step}); }
+    else if(!auto && dosMap[d.id] && dosMap[d.id].kind!=='Proposition'){ const x = dosMap[d.id];
+      push({id:d.id, d, kind:x.kind, cls:'k', score:4e4+x.age*10, why:x.kind+' du '+x.ld.split('-').reverse().slice(0,2).join('/')+' · il y a '+x.age+' j', act:{t:/documents pour étude/i.test(x.act)?'docs':'fiche', lab:x.act}}); }
+    (rec.rdvs||[]).forEach(x=>{ if(!x || x.done || x.canceled) return; const k = String(x.date).slice(0,10);
+      if(k<tk) push({id:d.id, d, kind:'RDV PASSÉ', cls:'r', score:9e6, why:'RDV '+(x.objet||'')+' du '+fmtRdv(x.date)+' : pas encore noté', act:{t:'rdvfait', lab:'✔ RDV fait', rid:x.id}});
+      else if(k<=dem && !x.confirme) push({id:d.id, d, kind:k===tk?'RDV AUJOURD\'HUI':'RDV DEMAIN', cls:'r', score:1e7, why:fmtRdv(x.date)+' · '+(x.objet||'')+' · pas encore confirmé', act:{t:'confirm', lab:'💬 Confirmer par SMS', rid:x.id}}); });
+    (rec.notes||[]).forEach((n,i)=>{ if(!n.rappel || n.rappelDone || n.rappel>tk) return;
+      if(auto && /^(Relancer pour les documents|Mail envoyé — Relance)/.test(n.t||'')){ n.rappelDone = true; return; }
+      const late = v3Days(n.rappel, tk); push({id:d.id, d, kind:'RAPPEL', cls:'n', score:3e4+late*100, why:(n.t||'Rappel').slice(0,110)+(late?' · prévu il y a '+late+' j':''), act:{t:'fiche', lab:'📞 Rappeler'}, note:i}); });
+  });
+  try{ clientRappels().forEach(x=>{ if(!x.due) return; const d = DATA.find(z=>z.id===x.id); if(!d) return;
+    push({id:x.id, d, kind:'CLIENT', cls:'c', score:2e4, why:'Rappel '+x.r.label+' · '+x.contrat.type+' '+x.contrat.compagnie+' '+x.contrat.produit, act:{t:'fiche', lab:'📞 Appeler'}, kid:x.contrat.id}); }); }catch(e){}
+  return Object.values(best).sort((a,b)=>b.score-a.score);
+}
+function v3Mail(d, rec, kind){
+  const eff = getEffectiveContact(d); if(!eff.email) return false; const tu = !!rec.tutoie, pr = titleCase(d.prenom||'');
+  let s, b;
+  if(kind==='P'){ const ops = f22Open(rec), q = ops.length>1?'les propositions':'la proposition '+(ops[0].type||'');
+    s = tu?'Ta proposition':'Votre proposition';
+    b = tu ? `Bonjour ${pr},\n\nJe voulais m'assurer que tu as bien reçu ${q} que je t'ai faite. As-tu pu la regarder ? As-tu des questions ?\n\nJe suis disponible pour en parler quand tu veux, au {{tel}}.`
+           : `{{salutation}}\n\nJe voulais m'assurer que vous avez bien reçu ${q} que je vous ai présentée. Avez-vous pu en prendre connaissance ? Avez-vous des questions ?\n\nJe reste à votre disposition pour en parler, au {{tel}}.`; }
+  else { const L = (rec.docsDemandes||[]).map(x=>'- '+x).join('\n') || '- les documents dont nous avons parlé';
+    s = tu?'Les documents pour ton étude':'Documents pour votre étude';
+    b = tu ? `Bonjour ${pr},\n\nJe reviens vers toi : pour avancer sur ton étude, il me manque encore :\n\n${L}\n\nTu peux me les envoyer en réponse à ce mail, ou en photo par SMS au {{tel}}.`
+           : `{{salutation}}\n\nJe me permets de revenir vers vous : pour avancer sur votre étude, il me manque encore :\n\n${L}\n\nVous pouvez me les envoyer en réponse à ce mail, ou en photo par SMS au {{tel}}.`; }
+  const m = buildEmail(d, {subject:s, body:b});
+  window.location.href = `mailto:${eff.email}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`; return true;
+}
+function v3Do(g, after){
+  const rec = getRec(g.id), a = g.act;
+  if(g.cad){ const lab = (g.cad.kind==='P'?'Relance proposition':'Relance documents')+' : '+a.lab;
+    if(a.t==='mail' && v3Mail(g.d, rec, g.cad.kind)){ v3StepDone(g.id, g.cad, 'Mail envoyé — '+lab); showToast('Mail prêt dans Outlook'); }
+    else if(a.t==='clore'){ openModal(g.id); return; }
+    else { v3StepDone(g.id, g.cad, lab); openModal(g.id); return; } after(); return; }
+  if(a.t==='docs'){ openDocsEtude(g.id); return; }
+  if(a.t==='rdvfait'){ rdvDone(g.id, a.rid); showToast('RDV noté comme fait'); after(); return; }
+  if(a.t==='confirm'){ const x = rec.rdvs.find(r=>r.id===a.rid); let t = null; try{ t = mtList().find(z=>z.id==='sms_confirm'); }catch(e){}
+    if(t && typeof smsOpen==='function'){ smsOpen(g.d, t, ()=>{ if(x){ x.confirme = true; scheduleSave(); } after(); }); } else openModal(g.id);
+    if(x){ x.confirme = true; scheduleSave(); } return; }
+  openModal(g.id);
+}
+function v3Done(g){ const rec = getRec(g.id);
+  if(g.cad) v3StepDone(g.id, g.cad, (g.cad.kind==='P'?'Relance proposition':'Relance documents')+' faite : '+g.act.lab);
+  else if(g.note!=null){ const n = rec.notes[g.note]; if(n){ n.rappelDone = new Date().toISOString(); scheduleSave(); } }
+  else if(g.kid){ try{ markRappelDone(g.id, g.kid); }catch(e){} }
+  else if(g.act.rid){ const x = rec.rdvs.find(r=>r.id===g.act.rid); if(x){ x.confirme = true; scheduleSave(); } }
+  else { rec.notes.push({d:new Date().toISOString(), t:'Fait : '+g.act.lab}); scheduleSave(); }
+}
+function v3Later2(g, j){ const rec = getRec(g.id);
+  if(g.cad) v3Later(g.id, g.cad, j);
+  else if(g.note!=null){ const n = rec.notes[g.note]; if(n){ n.rappel = isoDayPlus(j); scheduleSave(); } }
+  else { rec.notes.push({d:new Date().toISOString(), t:g.act.lab, rappel:isoDayPlus(j)}); scheduleSave(); }
+  showToast('Reporté au '+isoDayPlus(j).split('-').reverse().join('/'));
+}
+let v3All = false;
+renderToday = function(){
+  const el = document.getElementById('todayPanel'); if(!el) return;
+  const G = v3Gestes(), L = v3All ? G : G.slice(0,10), ph = phPrioritaires(), orph = v3Orphelins(), O = v3Obj();
+  const S = plStats(plWeek(0)), tk = dayKey(new Date()), mo = tk.slice(0,7);
+  let attN = 0, attE = 0; DATA.forEach(d=>{ const r = STATE[d.id]; if(!r || r.statut==='perdu') return; (r.propos||[]).forEach(p=>{ if(p.etat==='propose'){ attN++; attE += (+p.montant||0)*(+p.per||12); } }); });
+  let sgN = 0, sgP = 0; DATA.forEach(d=>{ const r = STATE[d.id]; ((r&&r.client&&r.client.contracts)||[]).forEach(k=>{ if(String(k.signDate||k.date||'').slice(0,7)===mo){ sgN++; sgP += plPts(k); } }); });
+  const bar = (n,o)=>`<div class="v3-bar"><i style="width:${Math.min(100,Math.round(100*n/(o||1)))}%"></i></div>`;
+  const later = g=>`<button class="v3-s" data-v3l="${g.id}|3">+3 j</button><button class="v3-s" data-v3l="${g.id}|7">+1 sem</button>`;
+  el.innerHTML = `<div class="v3">
+    <div class="v3-tabs"><span class="on">⚡ Mon prochain geste</span><button data-v3t="pipe">🗂 Pipeline</button><button data-v3t="ph">📞 Phoning <b>${ph.total}</b></button><button data-v3t="pl">📊 Point de la semaine</button></div>
+    <div class="v3-g">
+      <div class="v3-k money"><div class="l">💶 Propositions en attente</div><div class="n">${fmtEuro(attE)} <small>/an · ${attN}</small></div></div>
+      <div class="v3-k" data-v3o="appels" title="Clique pour changer ton objectif"><div class="l">📞 Appels cette semaine <span>(objectif ${O.appels})</span></div><div class="n">${S.appels} <small>/ ${O.appels}</small></div>${bar(S.appels,O.appels)}</div>
+      <div class="v3-k" data-v3o="rdv" title="Clique pour changer ton objectif"><div class="l">📅 RDV pris <span>(objectif ${O.rdv})</span></div><div class="n">${S.rdvPris.length} <small>/ ${O.rdv}</small></div>${bar(S.rdvPris.length,O.rdv)}</div>
+      <div class="v3-k"><div class="l">✅ Signés ce mois-ci</div><div class="n">${sgN} <small>· ${ptsFmt(sgP)} pts</small></div></div>
+    </div>
+    ${orph.length?`<div class="v3-warn">⚠️ <span><b>${orph.length} dossier${orph.length>1?'s':''} en cours sans prochaine action.</b> Rangeons-les : un à la fois, 3 boutons.</span><button class="v3-btn" id="v3Ranger">Ranger maintenant</button></div>`:''}
+    <div class="v3-h"><b>⚡ Mes gestes du jour</b> <span>triés par argent en jeu · rappels, relances, RDV et documents sont tous ici</span></div>
+    ${L.length?L.map(g=>`<div class="v3-row" data-v3id="${g.id}"><span class="v3-tag t-${g.cls}">${escapeHtml(g.kind)}</span><div class="v3-who"><b>${escapeHtml(g.d.nom)}</b><div>${escapeHtml(g.why)}</div></div>${g.val?`<div class="v3-eur">${fmtEuro(g.val)}/an${g.pts?'<small>'+ptsFmt(g.pts)+' pts</small>':''}</div>`:'<div class="v3-eur"></div>'}<button class="v3-btn" data-v3go="${g.id}">${g.act.t==='mail'?'✉️ ':(g.act.t==='appel'?'📞 ':'')}${escapeHtml(g.act.lab)}</button><span class="v3-more"><button class="v3-s ok" data-v3d="${g.id}" title="C'est fait">✔</button>${g.kind.startsWith('RDV')?'':later(g)}</span></div>`).join(''):'<div class="v3-empty">✅ Rien d\'urgent aujourd\'hui. C\'est le moment du phoning.</div>'}
+    <div class="v3-foot">${G.length>10?`<button class="v3-lnk" id="v3All">${v3All?'▲ Seulement les 10 premiers':'📋 + '+(G.length-10)+' gestes moins urgents : voir tout'}</button>`:''}<button class="v3-lnk ph" data-v3t="ph">📞 <b>${ph.top.length}</b> prospects à appeler aujourd'hui (sur ${ph.total}) : lancer la file ›</button></div>
+  </div>`;
+  const rr = ()=>{ renderToday(); try{ renderStats(); }catch(e){} }, byId = id=>G.find(g=>g.id===id);
+  el.querySelectorAll('[data-v3id]').forEach(r=>r.addEventListener('click', e=>{ if(e.target.closest('button')) return; openModal(r.getAttribute('data-v3id'), G.map(g=>g.id)); }));
+  el.querySelectorAll('[data-v3go]').forEach(b=>b.addEventListener('click', ()=>v3Do(byId(b.getAttribute('data-v3go')), rr)));
+  el.querySelectorAll('[data-v3d]').forEach(b=>b.addEventListener('click', ()=>{ v3Done(byId(b.getAttribute('data-v3d'))); showToast('Fait'); rr(); }));
+  el.querySelectorAll('[data-v3l]').forEach(b=>b.addEventListener('click', ()=>{ const [id,j] = b.getAttribute('data-v3l').split('|'); v3Later2(byId(id), +j); rr(); }));
+  el.querySelectorAll('[data-v3t="ph"]').forEach(b=>b.addEventListener('click', openPhoning));
+  const tp = el.querySelector('[data-v3t="pipe"]'); if(tp) tp.addEventListener('click', v3Pipeline);
+  const tl = el.querySelector('[data-v3t="pl"]'); if(tl) tl.addEventListener('click', openPointLundi);
+  const ra = el.querySelector('#v3Ranger'); if(ra) ra.addEventListener('click', v3Ranger);
+  const al = el.querySelector('#v3All'); if(al) al.addEventListener('click', ()=>{ v3All = !v3All; renderToday(); });
+  el.querySelectorAll('[data-v3o]').forEach(k=>k.addEventListener('click', ()=>{ const f = k.getAttribute('data-v3o'), o = v3Obj(), v = prompt(f==='appels'?'Ton objectif d\'appels par semaine :':'Ton objectif de RDV pris par semaine :', o[f]); if(v && +v>0){ o[f] = +v; localStorage.setItem(OBJ_KEY, JSON.stringify(o)); renderToday(); } }));
+  renderAnniv(el);
+};
+// ----- Ranger les dossiers sans suite, un par un -----
+function v3Ranger(){
+  document.querySelectorAll('.v3r-ov').forEach(x=>x.remove());
+  const L = v3Orphelins(), ov = document.createElement('div'); ov.className = 'ns-box v3r-ov'; let i = 0, done = 0, perdu = false;
+  const draw = ()=>{
+    if(i>=L.length){ ov.innerHTML = `<div class="ns-card"><h3>✅ Rangement terminé</h3><div>${done} dossier${done>1?'s':''} rangé${done>1?'s':''}.</div><div style="text-align:right;margin-top:12px"><button class="primary" id="v3rEnd">Fermer</button></div></div>`; ov.querySelector('#v3rEnd').addEventListener('click', ()=>{ ov.remove(); renderToday(); }); return; }
+    const d = L[i], rec = getRec(d.id), ln = (rec.notes||[]).filter(n=>!/^Lien d'origine/.test(n.t||'')).pop(), lr = (rec.rdvs||[]).filter(x=>x&&!x.canceled).pop();
+    ov.innerHTML = `<div class="ns-card" style="width:520px"><div class="m2-sub">Dossier ${i+1} sur ${L.length} · ${done} rangé${done>1?'s':''}</div><h3>${escapeHtml(d.nom)}</h3>
+      <div class="m2-sub">${escapeHtml({oui:'Intéressé',relancer:'À relancer',rdv:'RDV pris',propo:'Proposition faite'}[rec.statut]||rec.statut||'')}${lr?' · dernier RDV '+escapeHtml(lr.objet||'')+' le '+fmtRdv(lr.date):''}</div>
+      ${ln?`<div class="v3r-note">📝 ${escapeHtml(String(ln.t).slice(0,180))} <span class="m2-sub">(${new Date(ln.d).toLocaleDateString('fr-FR')})</span></div>`:''}
+      ${perdu?`<div class="ns-lab">Pourquoi perdu ?</div><div class="ns-chips">${MOTIFS_PERDU.map(m=>`<button class="ns-chip" data-v3m="${escapeAttr(m)}">${escapeHtml(m)}</button>`).join('')}</div>`
+      :`<div class="ns-lab">Je le rappelle</div><div class="ns-chips"><button class="ns-chip" data-v3j="3">dans 3 jours</button><button class="ns-chip" data-v3j="7">dans 1 semaine</button><button class="ns-chip" data-v3j="30">dans 1 mois</button><button class="ns-chip red" id="v3rP">⛔ Perdu</button></div>`}
+      <div style="display:flex;justify-content:space-between;margin-top:14px"><button class="m2-lnk" id="v3rF">Ouvrir la fiche</button><span><button class="m2-lnk" id="v3rX">Arrêter</button> <button class="m2-lnk" id="v3rS">Passer ›</button></span></div></div>`;
+    const q = s=>ov.querySelector(s), next = ()=>{ i++; perdu = false; draw(); };
+    q('#v3rX').addEventListener('click', ()=>{ ov.remove(); renderToday(); });
+    q('#v3rS').addEventListener('click', next);
+    q('#v3rF').addEventListener('click', ()=>{ ov.remove(); openModal(d.id); });
+    ov.querySelectorAll('[data-v3j]').forEach(b=>b.addEventListener('click', ()=>{ const j = +b.getAttribute('data-v3j'); rec.notes.push({d:new Date().toISOString(), t:'Rappeler (rangement)', rappel:isoDayPlus(j)}); rec.date = new Date().toISOString(); scheduleSave(); done++; next(); }));
+    const pb = q('#v3rP'); if(pb) pb.addEventListener('click', ()=>{ perdu = true; draw(); });
+    ov.querySelectorAll('[data-v3m]').forEach(b=>b.addEventListener('click', ()=>{ const mt = b.getAttribute('data-v3m'), now = new Date().toISOString();
+      (rec.propos||[]).forEach(p=>{ if(p.etat==='propose'){ p.etat = 'refuse'; p.dateEtat = dayKey(new Date()); p.motif = mt; } });
+      (rec.rdvs||[]).forEach(x=>{ if(!x.done){ x.canceled = true; try{ dropCalls(rec, x.id); }catch(e){} } });
+      rec.statut = 'perdu'; rec.statutDate = now; rec.date = now; rec.relanceDate = ''; rec.rdvDate = ''; rec.perdu = {date:dayKey(new Date()), motif:mt};
+      rec.notes.forEach(n=>{ if(n.rappel && !n.rappelDone) n.rappelDone = true; }); rec.notes.push({d:now, t:'Perdu comme client — '+mt+' (rangement)'});
+      scheduleSave(); done++; next(); }));
+  };
+  document.body.appendChild(ov); draw();
+}
+// ----- Pipeline en colonnes -----
+function v3Stage(rec){
+  if((rec.propos||[]).some(p=>p.etat==='propose')) return 4;
+  const rd = (rec.rdvs||[]).filter(x=>x&&!x.canceled), ec = rd.some(x=>x.objet==='EC');
+  if(ec) return 3; if(rec.docsRecus) return 2;
+  if((rec.notes||[]).some(n=>/^Mail envoyé — .*(document|étude)/i.test(n.t||''))) return 1;
+  return rd.length ? 0 : -1;
+}
+function v3Pipeline(){
+  document.querySelectorAll('.v3p-ov').forEach(x=>x.remove());
+  const ov = document.createElement('div'); ov.className = 'ds-ov v3p-ov', COL = ['RDV / PE','Documents attendus','Étude · PP','EC','Propositions'], C = COL.map(()=>[]);
+  const G = {}; v3Gestes().forEach(g=>G[g.id]=g);
+  DATA.forEach(d=>{ const r = STATE[d.id]; if(!r) return; const rec = getRec(d.id); if(!enCours(rec)) return; const s = v3Stage(rec); if(s<0) return;
+    const P = v3Cad(rec,'P'), D = v3Cad(rec,'D'), c = P&&P.step?P:(D&&D.step?D:null), fut = (rec.rdvs||[]).find(x=>x&&!x.done&&!x.canceled&&String(x.date).slice(0,10)>=dayKey(new Date()));
+    C[s].push({d, val:s===4?f22Annuel(rec):0, nxt: G[d.id] ? '⚡ '+G[d.id].act.lab+' (aujourd\'hui)' : fut ? '📅 RDV '+fmtRdv(fut.date) : c ? '⏳ '+c.step.lab+' le '+c.dueDate.split('-').reverse().slice(0,2).join('/') : (aUneSuite(rec)?'🔔 rappel prévu':'⚠️ aucune suite'), late:!!G[d.id] || !aUneSuite(rec)}); });
+  C[4].sort((a,b)=>b.val-a.val);
+  ov.innerHTML = `<div class="ph-top"><h2>🗂 Pipeline</h2><div class="ph-stats">${C.reduce((a,c)=>a+c.length,0)} dossiers en cours · ${fmtEuro(C[4].reduce((a,x)=>a+x.val,0))}/an en propositions</div><button id="v3pX">✕ Fermer</button></div>
+    <div class="v3p">${COL.map((t,i)=>`<div class="v3p-col"><h4>${t} <b>${C[i].length}</b></h4>${C[i].map(x=>`<div class="v3p-c ${x.late?'late':''}" data-id="${x.d.id}"><b>${escapeHtml(x.d.nom)}</b>${x.val?`<span class="v3p-e">${fmtEuro(x.val)}/an</span>`:''}<div>${escapeHtml(x.nxt)}</div></div>`).join('')}</div>`).join('')}</div>`;
+  ov.querySelector('#v3pX').addEventListener('click', ()=>ov.remove());
+  ov.querySelectorAll('.v3p-c').forEach(c=>c.addEventListener('click', ()=>openModal(c.getAttribute('data-id'))));
+  document.body.appendChild(ov);
+}
+(function(){ const st = document.createElement('style'); st.textContent = `
+.v3{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow)}
+.v3-tabs{display:flex;gap:6px;align-items:center;margin-bottom:8px}.v3-tabs span,.v3-tabs button{font:inherit;font-size:13.5px;font-weight:600;border-radius:8px;padding:5px 12px;border:1px solid var(--line);background:#f7f9fc;cursor:pointer;color:var(--ink)}
+.v3-tabs span.on{background:#1f5fb8;color:#fff;border-color:#1f5fb8;cursor:default}.v3-tabs b{color:#1f5fb8}
+.v3-g{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:8px}.v3-k{border:1px solid var(--line);border-radius:10px;padding:6px 12px;cursor:default}.v3-k[data-v3o]{cursor:pointer}
+.v3-k .l{font-size:12px;color:var(--ink-2)}.v3-k .l span{color:var(--muted)}.v3-k .n{font-size:19px;font-weight:700}.v3-k .n small{font-size:12.5px;font-weight:400;color:var(--ink-2)}.v3-k.money .n{color:#1f5fb8}
+.v3-bar{height:5px;background:#eef0f4;border-radius:4px;margin-top:3px}.v3-bar i{display:block;height:5px;border-radius:4px;background:#0ca30c}
+.v3-warn{margin:8px 0 0;background:#fff3d9;border:1px solid #f0d08a;border-radius:10px;padding:6px 12px;display:flex;align-items:center;gap:10px;font-size:13.5px}.v3-warn b{color:#7a5a00}.v3-warn .v3-btn{margin-left:auto}
+.v3-h{margin:10px 0 5px;font-size:14.5px}.v3-h span{color:var(--muted);font-size:12px;margin-left:6px}
+.v3-row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 7.5em 15em auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:4px 10px;margin-bottom:4px;cursor:pointer}.v3-row:hover{background:#f7f9fc}
+.v3-tag{font-size:10.5px;font-weight:700;border-radius:6px;padding:2px 6px;text-align:center;white-space:nowrap}.t-p{background:#eaf2fd;color:#1f5fb8}.t-r{background:#e6f6e6;color:#0a7d0a}.t-d{background:#fff3d9;color:#7a5a00}.t-c{background:#f3e8fd;color:#6b2fb8}.t-n{background:#eef0f4;color:#52514e}.t-k{background:#e8f1ff;color:#355}
+.v3-who{min-width:0}.v3-who b{font-size:14px}.v3-who div{font-size:12.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v3-eur{text-align:right;font-weight:700;color:#1f5fb8;font-size:13.5px;white-space:nowrap}.v3-eur small{display:block;font-weight:600;color:#7a5a00;font-size:11px}
+.v3-btn{font:inherit;font-size:13px;font-weight:600;background:#1f5fb8;color:#fff;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v3-btn:hover{background:#194d96}
+.v3-more{display:flex;gap:3px}.v3-s{font:inherit;font-size:11.5px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 6px;cursor:pointer;color:var(--ink-2);white-space:nowrap}.v3-s.ok{color:#0a7d0a;border-color:#a8dba8;font-weight:700}
+.v3-foot{display:flex;gap:8px;margin-top:6px}.v3-lnk{font:inherit;font-size:13px;flex:1;text-align:left;border:1px dashed var(--line-strong);background:#fff;border-radius:9px;padding:6px 12px;cursor:pointer;color:var(--ink-2)}.v3-lnk.ph{color:#1f5fb8}
+.v3-empty{padding:10px;color:var(--ink-2)}
+.v3r-note{background:#f7f9fc;border-radius:8px;padding:6px 10px;margin-top:8px;font-size:13px}.ns-chip.red{color:#a12a2a;border-color:#e7b4b4}
+.v3p{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:14px 18px}.v3p-col{background:#eef3fb;border-radius:10px;padding:8px;min-height:60vh}.v3p-col h4{margin:2px 4px 8px;font-size:13.5px}.v3p-col h4 b{color:#1f5fb8}
+.v3p-c{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-bottom:6px;cursor:pointer;font-size:12.5px}.v3p-c b{font-size:13px}.v3p-c div{color:var(--ink-2);margin-top:2px}.v3p-c.late{border-left:3px solid #d03b3b}.v3p-e{float:right;font-weight:700;color:#1f5fb8}`; document.head.appendChild(st); })();
+["openRappels","openDossiers"].forEach(i=>{ const b = document.getElementById(i); if(b) b.style.display = "none"; });
+try{ renderToday(); }catch(e){ console.error(e); }
+
 </script>
 <script>/* qrcode-generator (MIT, Kazuhiko Arase) */
 //---------------------------------------------------------------------
@@ -8320,7 +8527,7 @@ var qrcode = function() {
 </div>
 <script>
 (function(){
-  var CRM_VERSION = '2.3.1 (21/12/2026)';
+  var CRM_VERSION = '3.0.0 (21/12/2026)';
   var BASE_FILE = 'crm_base.json', NAV_FILE = 'crm_navigateur.json', SUIVI_FILE = 'mon_suivi_prospection.json';
   var SKIP = ['prospection_finistere_suivi_v1'];
   var $ = function(id){ return document.getElementById(id); };
