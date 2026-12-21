@@ -8041,7 +8041,7 @@ var qrcode = function() {
 </div>
 <script>
 (function(){
-  var CRM_VERSION = '2.1.0 (21/12/2026)';
+  var CRM_VERSION = '2.1.1 (21/12/2026)';
   var BASE_FILE = 'crm_base.json', NAV_FILE = 'crm_navigateur.json', SUIVI_FILE = 'mon_suivi_prospection.json';
   var SKIP = ['prospection_finistere_suivi_v1'];
   var $ = function(id){ return document.getElementById(id); };
@@ -8097,6 +8097,7 @@ var qrcode = function() {
       DSP_DB.put = async function(id, blob){ var r = await oPut(id, blob); try{ nav.dsp_pdf[id] = {type: blob.type, b64: await blobToB64(blob)}; scheduleNav(); }catch(e){} return r; };
     }catch(e){ console.warn('DSP_DB', e); }
     $('crmBoot').remove();
+    try{ var h1 = document.querySelector('header.app h1'); if(h1){ var vb = document.createElement('span'); vb.textContent = 'v' + CRM_VERSION.split(' ')[0]; vb.style.cssText = 'margin-left:10px;font-size:13px;font-weight:700;background:#fff;color:#00008f;border-radius:999px;padding:2px 10px;vertical-align:middle;'; h1.appendChild(vb); } }catch(e){}
     var badge = document.createElement('div');
     badge.id = 'crmDirBadge';
     badge.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9999;background:#fff;border:1px solid #d4d6e8;border-radius:10px;padding:8px 12px;font:13px/1.4 "Segoe UI",Arial,sans-serif;color:#1d1d9b;box-shadow:0 4px 16px rgba(0,0,143,.10);';
