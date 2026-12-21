@@ -5899,6 +5899,87 @@ renderModal = function(){
 .f22d-mail{border:1px solid #e2e8f2;border-radius:8px;padding:10px 12px;font-size:.88em;background:#fbfcfe;max-height:52vh;overflow:auto;line-height:1.45}.f22d-mail hr{border:0;border-top:1px solid #e2e8f2}
 .f22d-sw{margin-left:8px}.f22d-sw button{border:1px solid #cdd7e6;background:#fff;padding:2px 10px;cursor:pointer;font-size:.85em}.f22d-sw button:first-child{border-radius:6px 0 0 6px}.f22d-sw button:last-child{border-radius:0 6px 6px 0}.f22d-sw button.on{background:#1f5fb8;color:#fff;border-color:#1f5fb8}`; document.head.appendChild(st); })();
 
+// ================= v2.3 : Point du lundi =================
+const PL_VU_KEY = 'crm_point_lundi_vu';
+function plMonday(dt){ const d = new Date(dt); d.setHours(12,0,0,0); d.setDate(d.getDate() - ((d.getDay()+6)%7)); return d; }
+function plKey(d){ return dayKey(d); }
+function plWeek(off){ const m = plMonday(new Date()); m.setDate(m.getDate()+7*off); const e = new Date(m); e.setDate(e.getDate()+6); return {a:plKey(m), b:plKey(e), m, e}; }
+function plPts(p){ if(p.points!=null && p.points!=='') return +p.points||0; try{ const a = ptsAuto(p); return a.pts==null?0:+a.pts; }catch(e){ return 0; } }
+function plStats(w){
+  const inW = x=>{ const k = String(x||'').slice(0,10); return k && k>=w.a && k<=w.b; };
+  const S = {appels:0, decroches:0, rdvPris:[], rdvFaits:[], propos:[], signes:[], perdus:[]};
+  DATA.forEach(d=>{ const r = STATE[d.id]; if(!r) return;
+    (r.calls||[]).forEach(c=>{ if(inW(c.d)){ S.appels++; if(c.r && c.r!=='messagerie' && c.r!=='erreur') S.decroches++; } });
+    (r.notes||[]).forEach(n=>{ if(inW(n.d) && /^Rendez-vous \S+ le /.test(n.t||'')) S.rdvPris.push({d, t:n.t.replace(/^Rendez-vous /,'')}); });
+    (r.rdvs||[]).forEach(x=>{ if(x && !x.canceled && x.done && inW(x.doneDate||x.date)) S.rdvFaits.push({d, o:x.objet}); });
+    (r.propos||[]).forEach(p=>{ if(inW(p.date)) S.propos.push({d, p}); });
+    ((r.client&&r.client.contracts)||[]).forEach(k=>{ if(inW(k.signDate||k.date)) S.signes.push({d, p:k}); });
+    if(r.perdu && inW(r.perdu.date)) S.perdus.push({d, m:r.perdu.motif||''});
+  });
+  const an = L=>L.reduce((a,x)=>a+(+x.p.montant||0)*(+x.p.per||12),0), pt = L=>L.reduce((a,x)=>a+plPts(x.p),0);
+  S.proposAn = an(S.propos); S.proposPts = pt(S.propos); S.signesAn = an(S.signes); S.signesPts = pt(S.signes);
+  return S;
+}
+function plAVenir(){
+  const w = plWeek(0), t = dayKey(new Date()), end = w.b>t ? w.b : plWeek(1).b, L = [];
+  DATA.forEach(d=>{ const r = STATE[d.id]; if(!r) return; (r.rdvs||[]).forEach(x=>{ const k = String(x.date||'').slice(0,10); if(x && !x.canceled && !x.done && k>=t && k<=end) L.push({d, x}); }); });
+  return L.sort((a,b)=>String(a.x.date).localeCompare(String(b.x.date)));
+}
+function openPointLundi(){
+  document.querySelectorAll('.pl-ov').forEach(x=>x.remove());
+  const ov = document.createElement('div'); ov.className = 'ds-ov pl-ov'; let off = (new Date().getDay()===1) ? -1 : 0;
+  const fr = k=>k.split('-').reverse().slice(0,2).join('/');
+  const ev = (a,b)=>{ if(a===b) return '<span class="pl-eq">=</span>'; return a>b ? '<span class="pl-up">▲ '+(a-b)+'</span>' : '<span class="pl-dn">▼ '+(b-a)+'</span>'; };
+  const draw = ()=>{
+    const w = plWeek(off), S = plStats(w), P = plStats(plWeek(off-1));
+    const tile = (ico, lab, n, prev, sub)=>`<div class="pl-t"><div class="pl-l">${ico} ${lab}</div><div class="pl-n">${n} ${ev(n,prev)}</div><div class="pl-s">${sub||'&nbsp;'}</div></div>`;
+    const ds = dossiersData(), ap = ds.filter(x=>x.kind==='Proposition').reduce((a,x)=>a+((typeof f22Annuel==='function')?f22Annuel(x.r):0),0);
+    const late = (typeof todayItems==='function') ? (()=>{ try{ return todayItems().filter(x=>String(x.date||'').slice(0,10)<dayKey(new Date())).length; }catch(e){ return 0; } })() : 0;
+    const av = plAVenir(), names = L=>L.slice(0,6).map(x=>escapeHtml(x.d.nom)).join(', ')+(L.length>6?'…':'');
+    ov.innerHTML = `<div class="ph-top"><h2>📊 Point de la semaine</h2><div class="ph-stats"><button class="pl-nav" id="plPrev">◀</button> du ${fr(w.a)} au ${fr(w.b)} <button class="pl-nav" id="plNext" ${off>=0?'disabled':''}>▶</button> · comparé à la semaine d'avant</div><button id="plX">✕ Fermer</button></div>
+      <div class="cl-body">
+        <div class="pl-grid">
+          ${tile('📞','Appels', S.appels, P.appels, S.decroches+' décroché'+(S.decroches>1?'s':''))}
+          ${tile('📅','RDV pris', S.rdvPris.length, P.rdvPris.length, names(S.rdvPris))}
+          ${tile('🤝','RDV faits', S.rdvFaits.length, P.rdvFaits.length, ['PE','EC'].map(o=>S.rdvFaits.filter(x=>x.o===o).length+' '+o).join(' · '))}
+          ${tile('📄','Propositions', S.propos.length, P.propos.length, S.propos.length?fmtEuro(S.proposAn)+'/an · '+ptsFmt(S.proposPts)+' pts':'')}
+          ${tile('✅','Signés', S.signes.length, P.signes.length, S.signes.length?fmtEuro(S.signesAn)+'/an · <b>'+ptsFmt(S.signesPts)+' pts</b>':'')}
+          ${tile('⛔','Perdus', S.perdus.length, P.perdus.length, names(S.perdus))}
+        </div>
+        <div class="pl-cols">
+          <div class="pl-box"><h3>⚠️ À rattraper</h3>
+            <div class="pl-li" data-go="ds">📋 <b>${ds.length}</b> dossier${ds.length>1?'s':''} à suivre${ap?' · '+fmtEuro(ap)+'/an de propositions à relancer':''} <span>›</span></div>
+            <div class="pl-li" data-go="today">🔔 <b>${late}</b> rappel${late>1?'s':''} en retard <span>›</span></div></div>
+          <div class="pl-box"><h3>📅 Mes RDV à venir</h3>${av.length?av.map(x=>`<div class="pl-li" data-id="${x.d.id}">${new Date(x.x.date).toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'})} ${String(x.x.date).slice(11,16)} · <b>${escapeHtml(x.d.nom)}</b> <span class="m2-sub">${escapeHtml(x.x.objet||'')}</span> <span>›</span></div>`).join(''):'<div class="m2-sub">Aucun RDV prévu : c\'est le moment de faire du phoning.</div>'}</div>
+        </div></div>`;
+    const q = s=>ov.querySelector(s);
+    q('#plX').addEventListener('click', ()=>ov.remove());
+    q('#plPrev').addEventListener('click', ()=>{ off--; draw(); });
+    q('#plNext').addEventListener('click', ()=>{ if(off<0){ off++; draw(); } });
+    ov.querySelectorAll('[data-go="ds"]').forEach(b=>b.addEventListener('click', ()=>{ ov.remove(); openDossiers(); }));
+    ov.querySelectorAll('[data-go="today"]').forEach(b=>b.addEventListener('click', ()=>{ ov.remove(); const t = document.querySelector('.td-card'); if(t) t.scrollIntoView({behavior:'smooth'}); }));
+    ov.querySelectorAll('.pl-li[data-id]').forEach(b=>b.addEventListener('click', ()=>openModal(b.getAttribute('data-id'))));
+  };
+  document.body.appendChild(ov); draw();
+  try{ localStorage.setItem(PL_VU_KEY, plKey(plMonday(new Date()))); }catch(e){}
+}
+const _renderTodayV22 = renderToday;
+renderToday = function(){
+  _renderTodayV22.apply(this, arguments);
+  try{ const h = document.querySelector('.t2 .t2-head'); if(h && !h.querySelector('#plBtn')){ const b = document.createElement('button'); b.id = 'plBtn'; b.className = 't2-chip'; b.innerHTML = '📊 Point de la semaine'; b.addEventListener('click', openPointLundi); h.appendChild(b); } }catch(e){}
+};
+// s'ouvre tout seul à la 1re ouverture du CRM de la semaine
+setTimeout(()=>{ try{ if(localStorage.getItem(PL_VU_KEY)!==plKey(plMonday(new Date()))) openPointLundi(); }catch(e){} }, 1500);
+(function(){ const st = document.createElement('style'); st.textContent = `
+.pl-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.pl-t{background:#fff;border:1px solid #e2e8f2;border-radius:10px;padding:10px 12px}.pl-l{font-size:.85em;color:#52514e}.pl-n{font-size:1.7em;font-weight:700;color:#0b0b0b}
+.pl-s{font-size:.78em;color:#52514e;min-height:1.2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pl-up{font-size:.45em;color:#0ca30c;vertical-align:middle}.pl-dn{font-size:.45em;color:#d03b3b;vertical-align:middle}.pl-eq{font-size:.45em;color:#898781;vertical-align:middle}
+.pl-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pl-box{background:#fff;border:1px solid #e2e8f2;border-radius:10px;padding:10px 14px}.pl-box h3{margin:0 0 6px;font-size:15px}
+.pl-li{padding:6px 4px;border-bottom:1px dashed #e2e8f2;cursor:pointer;font-size:.92em;display:flex;gap:6px;align-items:center}.pl-li span:last-child{margin-left:auto;color:#898781}.pl-li:hover{background:#eaf2fd}
+.pl-nav{border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;border-radius:6px;cursor:pointer;padding:0 6px}.pl-nav:disabled{opacity:.3}
+@media(max-width:1000px){.pl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}`; document.head.appendChild(st); })();
+try{ renderToday(); }catch(e){}
+
 </script>
 <script>/* qrcode-generator (MIT, Kazuhiko Arase) */
 //---------------------------------------------------------------------
@@ -8239,7 +8320,7 @@ var qrcode = function() {
 </div>
 <script>
 (function(){
-  var CRM_VERSION = '2.2.0 (21/12/2026)';
+  var CRM_VERSION = '2.3.0 (21/12/2026)';
   var BASE_FILE = 'crm_base.json', NAV_FILE = 'crm_navigateur.json', SUIVI_FILE = 'mon_suivi_prospection.json';
   var SKIP = ['prospection_finistere_suivi_v1'];
   var $ = function(id){ return document.getElementById(id); };
