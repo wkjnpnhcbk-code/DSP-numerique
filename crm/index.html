@@ -1813,7 +1813,34 @@ function dspOpen(d){
 }
 function dspClientNow(d){ const e = getEffectiveContact(d); return Object.assign({}, d, { tel:e.tel, email:e.email }); }
 // SMS : texte prêt + QR code à scanner avec l'iPhone (Messages s'ouvre avec le numéro et le texte ; rien n'est reçu sur le Mac)
+// v3.1 : suivi « avis Google » (une seule demande par client, jamais redemandé)
+function isAvisTpl(t){ return !!t && (t.id==='sms_avis' || /\{\{lien_avis\}\}/.test(t.body||'')); }
+function avisDate(iso){ try{ return new Date(iso).toLocaleDateString('fr-FR'); }catch(e){ return ''; } }
+function avisLine(rec){
+  const a = rec.avis || {};
+  let st, act = '';
+  if(a.ok){ st = `<span class="av-pill av-ok">laissé le ${avisDate(a.ok)}</span>`; }
+  else if(a.dem){ st = `<span class="av-pill av-dem">demandé le ${avisDate(a.dem)}</span>`; act = '<button type="button" class="m2-lnk av-btn-ok" data-avis="ok">✔ Avis reçu</button>'; }
+  else { st = '<span class="av-pill">pas demandé</span>'; act = '<button type="button" class="m2-lnk" data-avis="send">💬 Envoyer le SMS avis</button><button type="button" class="m2-lnk" data-avis="ok" title="Le client a déjà laissé son avis">✔ Déjà fait</button>'; }
+  const fix = (a.ok||a.dem) ? '<button type="button" class="m2-lnk av-fix" data-avis="reset" title="Corriger une erreur (remettre à « pas demandé »)">↺</button>' : '';
+  return `<div class="m2-avis"><span class="m2-sub">⭐ Avis Google :</span> ${st}${act}${fix}</div>`;
+}
+function avisBlocked(d, a){
+  document.querySelectorAll('.av-ov').forEach(x=>x.remove());
+  const ov = document.createElement('div'); ov.className = 'sms-ov av-ov';
+  const msg = a.ok ? `a déjà laissé son avis le <b>${avisDate(a.ok)}</b>.` : `a déjà reçu le SMS avis le <b>${avisDate(a.dem)}</b>.`;
+  ov.innerHTML = `<div class="sms-card" style="max-width:420px;"><h2 style="margin-top:0;">⭐ SMS avis Google : déjà fait</h2><div class="sub" style="margin-bottom:12px;">${escapeHtml(d.nom)} ${msg} Le SMS n'est pas envoyé.</div><div style="display:flex;justify-content:flex-end;"><button class="primary" id="avOk">Compris</button></div></div>`;
+  document.body.appendChild(ov);
+  const close = ()=>ov.remove();
+  ov.querySelector('#avOk').addEventListener('click', close);
+  ov.addEventListener('click', e=>{ if(e.target===ov) close(); });
+}
+(function(){ const st = document.createElement('style'); st.textContent = `.m2-avis{display:flex;align-items:center;gap:.4em;flex-wrap:wrap;margin:.35em 0}
+.av-pill{font-size:.85em;padding:.15em .6em;border-radius:7px;background:#eef1f5;color:#5b6475}
+.av-pill.av-dem{background:#fff4dc;color:#8a5a00}.av-pill.av-ok{background:#e4f5e4;color:#0a6b0a}
+.av-btn-ok{color:#0a7d0a!important}.av-fix{opacity:.55}`; document.head.appendChild(st); })();
 function smsOpen(d, tpl, onSent){
+  if(isAvisTpl(tpl)){ const a = (STATE[d.id]||{}).avis || {}; if(a.ok || a.dem){ avisBlocked(d, a); return; } }
   document.querySelectorAll('.sms-ov').forEach(x=>x.remove());
   const eff = getEffectiveContact(d), num = smsNum(eff.tel), ov = document.createElement('div'); ov.className = 'sms-ov';
   let civ = (d.civ || (STATE[d.id]||{}).civ)==='Mme' ? 'Mme' : 'M.';
@@ -1837,7 +1864,7 @@ function smsOpen(d, tpl, onSent){
   const esc = e=>{ if(e.key==='Escape'){ ov.remove(); document.removeEventListener('keydown', esc); } }; document.addEventListener('keydown', esc);
   ov.addEventListener('click', e=>{ if(e.target===ov) ov.remove(); });
   ov.querySelector('#smsCopy').addEventListener('click', ()=>{ try{ navigator.clipboard.writeText(ta.value); }catch(e){ ta.select(); document.execCommand('copy'); } showToast('Texte copié'); });
-  ov.querySelector('#smsDone').addEventListener('click', ()=>{ const txt = (ov.querySelector('#smsTxt')||{}).value || ''; ov.remove(); { const r0 = getRec(d.id); r0.civ = civ; r0.overrides.civ = civ; d.civ = civ; scheduleSave(); } if(onSent) onSent(tpl, txt); });
+  ov.querySelector('#smsDone').addEventListener('click', ()=>{ const txt = (ov.querySelector('#smsTxt')||{}).value || ''; ov.remove(); { const r0 = getRec(d.id); r0.civ = civ; r0.overrides.civ = civ; d.civ = civ; if(isAvisTpl(tpl)) r0.avis = Object.assign({}, r0.avis, {dem:new Date().toISOString()}); scheduleSave(); } if(onSent) onSent(tpl, txt); });
 }
 // menu de choix du modèle au clic sur « Mail de prospection »
 function mtPopup(btn, d, onPick, kind){
@@ -3306,6 +3333,7 @@ function renderModal(){
     <div class="m2-top"><span>Fiche contact</span><button id="mClose">✕ Fermer</button></div>
     ${dossierBanner(d, rec)}
     ${pipeBar(rec)}
+    ${v3PauseLine(rec)}
     <div class="m2-grid">
       <div class="m2-card">
         ${d.source?`<span class="m2-tag" style="background:var(--neutral-bg);">${srcIco(d.source)} ${escapeHtml(d.source)}</span>`:''}<span class="m2-tag st-${rec.statut}">${stLabel}${stExtra}</span>
@@ -3320,6 +3348,7 @@ function renderModal(){
         </div>
         <div class="m2-crow m2-dsprow"><button type="button" class="m2-mailbtn m2-dspbtn" id="mDsp" title="DSP : envoyer le dossier à l'iPad / récupérer la DSP complétée"><img src="${DSP_LOGO}" alt="" style="width:20px;height:20px;vertical-align:-5px;margin-right:6px;">DSP${rec.dsp?' ✓':''}</button>${rec.dsp?`<span class="m2-sub" style="margin-right:8px;order:-1;">DSP du ${new Date(rec.dsp.importedAt).toLocaleDateString('fr-FR')}</span>`:''}</div>
         <div class="m2-moy"><span class="m2-sub">Moyens utilisés :</span> ${[['email','✉️ Mail'],['sms','💬 SMS']].map(([k,l])=>`<span class="m2-chip ${rec.moyen[k]?'on':''}" data-fmoyen="${k}">${l}</span>`).join('')}</div>
+        ${avisLine(rec)}
         <details class="m2-more" ${isCli?'open':''}><summary>Plus d'infos</summary><div>${infosHtml}</div></details>
         ${d.recoId && DATA.find(x=>x.id===d.recoId)?`<div class="m2-sub" style="margin-top:.3em;">Recommandé par <a href="#" id="mRecoBy" style="color:var(--accent);font-weight:700;">${escapeHtml(DATA.find(x=>x.id===d.recoId).nom)}</a>${d.recoRel?' <span class="sub">· '+escapeHtml(d.recoRel)+'</span>':''}</div>`:(d.recoNom?`<div class="m2-sub" style="margin-top:.3em;">Recommandé par ${escapeHtml(d.recoNom)}${d.recoRel?' <span class="sub">· '+escapeHtml(d.recoRel)+'</span>':''}</div>`:'')}
         <div class="m2-lab">Domaines qui l'intéressent</div>
@@ -3428,6 +3457,14 @@ function renderModal(){
   }));
   modal.querySelectorAll('[data-editinfo]').forEach(b=>b.addEventListener('click', ()=>{ saveTxt(); openEditInfo(id); }));
   const rm = $m('#mResetMsgs'); if(rm) rm.addEventListener('click', ()=>{ saveTxt(); rec.messages = []; scheduleSave(); renderModal(); showToast('Compteur remis à zéro'); });
+  modal.querySelectorAll('[data-avis]').forEach(b=>b.addEventListener('click', ()=>{
+    saveTxt(); const k = b.getAttribute('data-avis');
+    if(k==='ok'){ rec.avis = Object.assign({}, rec.avis, {ok:new Date().toISOString()}); addNote(id, '⭐ Avis Google laissé'); scheduleSave(); renderTable(); renderModal(); showToast('Avis Google noté'); return; }
+    if(k==='reset'){ if(!confirm('Remettre l\'avis Google de ce client à « pas demandé » ?')) return; delete rec.avis; scheduleSave(); renderModal(); return; }
+    if(k==='send'){ const t = mtList().find(z=>isAvisTpl(z)); if(!t){ showToast('Modèle « SMS avis Google » introuvable'); return; }
+      if(!eff.tel){ showToast('Ajoute d\'abord le numéro de téléphone'); openEditInfo(id); return; }
+      smsOpen(d, t, (t2, txt)=>{ saveTxt(); addNote(id, 'SMS envoyé — '+t2.nom); { const nn = getRec(id).notes[getRec(id).notes.length-1]; if(nn && txt) nn.sms = txt; } rec.moyen.sms = true; scheduleSave(); renderTable(); setTimeout(()=>{ if(mst.id===id) renderModal(); }, 300); }); }
+  }));
   modal.querySelectorAll('[data-fmoyen]').forEach(b=>b.addEventListener('click', ()=>{
     saveTxt(); const k = b.getAttribute('data-fmoyen'); rec.moyen[k] = !rec.moyen[k]; rec.date = new Date().toISOString();
     scheduleSave(); renderTable(); renderModal();
@@ -5987,6 +6024,21 @@ const v3Days = (a,b)=>Math.round((new Date(b+'T12:00:00') - new Date(a+'T12:00:0
 const v3Plus = (k,n)=>{ const d = new Date(k+'T12:00:00'); d.setDate(d.getDate()+n); return dayKey(d); };
 const V3_STEPS_P = [{j:2,t:'mail',lab:'Mail « bien reçu ? »'},{j:7,t:'appel',lab:'Appeler : lever les objections'},{j:15,t:'appel',lab:'Dernier appel de relance'},{j:30,t:'clore',lab:'Signé, refusé ou perdu ?'}];
 const V3_STEPS_D = [{j:3,t:'mail',lab:'Relancer les documents'},{j:7,t:'appel',lab:'Appeler pour les documents'},{j:14,t:'appel',lab:'Dernier rappel pour les documents'}];
+// v3.1 : un rappel posé sur la fiche (ou un RDV pris) met la relance automatique en pause jusqu'à sa date ; elle reprend 7 j après
+function v3AutoNote(n){ return !!n.ref || /^(Relancer pour les documents|Mail envoyé — Relance|Faire le point sur les propositions)/.test(n.t||''); }
+function v3Pause(rec, base){
+  const tk = dayKey(new Date()); let p = null, floor = '';
+  (rec.notes||[]).forEach((n,i)=>{ if(!n || !n.rappel || v3AutoNote(n)) return;
+    if(!n.rappelDone){ if(!p || n.rappel<p.date) p = {date:n.rappel, txt:n.t||'Rappel', note:i}; }
+    else if(typeof n.rappelDone==='string' && n.rappelDone.slice(0,10)>=base){ const f = v3Plus(n.rappelDone.slice(0,10), 7); if(f>floor) floor = f; } });
+  (rec.rdvs||[]).forEach(x=>{ if(!x || x.canceled || !x.date) return; const k = String(x.date).slice(0,10); if(k<base) return;
+    if(!x.done && k>=tk){ if(!p || k<p.date) p = {date:k, txt:'RDV '+(x.objet||''), rdv:true}; }
+    else { const f = v3Plus(k, 7); if(f>floor) floor = f; } });
+  return {p, floor};
+}
+function v3PauseLine(rec){ try{ const c = v3Cad(rec,'P') || v3Cad(rec,'D'); if(!c || !c.paused || c.paused.date<=dayKey(new Date())) return '';
+  return `<div class="v3-pz">⏸ Relance auto en pause jusqu'au <b>${c.paused.date.split('-').reverse().join('/')}</b> : ${c.paused.rdv?'':'votre rappel '}« ${escapeHtml(String(c.paused.txt).slice(0,80))} »</div>`; }catch(e){ return ''; } }
+(function(){ const st = document.createElement('style'); st.textContent = `.v3-pz{font-size:.9em;color:#5b6475;background:#f3f5f9;border-radius:8px;padding:.35em .7em;margin:.3em 0 .5em}`; document.head.appendChild(st); })();
 function v3Cad(rec, kind){
   const tk = dayKey(new Date());
   let base = '', steps = null, key = kind==='P' ? 'cadP' : 'cadD';
@@ -6005,6 +6057,8 @@ function v3Cad(rec, kind){
     c = {base, n:Math.min(n, rel ? steps.length-1 : steps.length-2), until:'', last:''}; }
   if(c.n>=steps.length) return {kind, c, key, step:null, due:false, base};
   const st = steps[c.n]; let dd = v3Plus(base, st.j); if(c.last && dd<v3Plus(c.last,2)) dd = v3Plus(c.last,2); if(c.until && c.until>dd) dd = c.until;
+  const pz = v3Pause(rec, base); if(pz.floor && pz.floor>dd) dd = pz.floor;
+  if(pz.p) return {kind, c, key, step:st, dueDate:pz.p.date, due:false, paused:pz.p, base, age:v3Days(base, tk)};
   return {kind, c, key, step:st, dueDate:dd, due:dd<=tk, base, age:v3Days(base, tk)};
 }
 function v3StepDone(id, cad, note){
@@ -6033,8 +6087,15 @@ function v3Gestes(){
       else if(k<=dem && !x.confirme) push({id:d.id, d, kind:k===tk?'RDV AUJOURD\'HUI':'RDV DEMAIN', cls:'r', score:1e7, why:fmtRdv(x.date)+' · '+(x.objet||'')+' · pas encore confirmé', act:{t:'confirm', lab:'💬 Confirmer par SMS', rid:x.id}}); });
     (rec.notes||[]).forEach((n,i)=>{ if(!n.rappel || n.rappelDone || n.rappel>tk) return;
       if(auto && /^(Relancer pour les documents|Mail envoyé — Relance)/.test(n.t||'')){ n.rappelDone = true; return; }
-      const late = v3Days(n.rappel, tk); push({id:d.id, d, kind:'RAPPEL', cls:'n', score:3e4+late*100, why:(n.t||'Rappel').slice(0,110)+(late?' · prévu il y a '+late+' j':''), act:{t:'fiche', lab:'📞 Rappeler'}, note:i}); });
+      const late = v3Days(n.rappel, tk), cz = (P&&P.paused&&P.paused.note===i) ? P : ((D&&D.paused&&D.paused.note===i) ? D : null);
+      if(cz){ const isP = cz.kind==='P', an = isP ? f22Annuel(rec) : 0;
+        push({id:d.id, d, kind:'VOTRE RAPPEL', cls:'n', cad:cz, viaNote:i, val:an, pts:isP?f22Pts(rec):0, score:(isP?1e5+an:5e4)+late, why:'« '+(n.t||'Rappel').slice(0,90)+' »'+(isP?' · '+f22Open(rec).map(p=>p.type+(p.produit?' '+p.produit:'')).join(' + '):'')+(late?' · prévu il y a '+late+' j':''), act:{t:'fiche', lab:'📞 Rappeler'}, note:i}); return; }
+      push({id:d.id, d, kind:'RAPPEL', cls:'n', score:3e4+late*100, why:(n.t||'Rappel').slice(0,110)+(late?' · prévu il y a '+late+' j':''), act:{t:'fiche', lab:'📞 Rappeler'}, note:i}); });
   });
+  DATA.forEach(d=>{ const r = STATE[d.id]; if(!r || !r.client || r.statut==='perdu' || r.avis) return;
+    const ks = (r.client.contracts||[]).map(k=>String(k.signDate||k.date||'').slice(0,10)).filter(Boolean); ks.push(String(r.client.since||'').slice(0,10));
+    const sd = ks.filter(Boolean).sort().pop(); if(!sd) return; let due = v3Plus(sd, 15); if(r.avisPlusTard && r.avisPlusTard>due) due = r.avisPlusTard; if(due>tk) return;
+    push({id:d.id, d, kind:'AVIS GOOGLE', cls:'c', avis:true, score:1e4, why:'Client depuis le '+sd.split('-').reverse().join('/')+' · avis Google pas encore demandé', act:{t:'avis', lab:'⭐ Demander l\'avis'}}); });
   try{ clientRappels().forEach(x=>{ if(!x.due) return; const d = DATA.find(z=>z.id===x.id); if(!d) return;
     push({id:x.id, d, kind:'CLIENT', cls:'c', score:2e4, why:'Rappel '+x.r.label+' · '+x.contrat.type+' '+x.contrat.compagnie+' '+x.contrat.produit, act:{t:'fiche', lab:'📞 Appeler'}, kid:x.contrat.id}); }); }catch(e){}
   return Object.values(best).sort((a,b)=>b.score-a.score);
@@ -6055,6 +6116,9 @@ function v3Mail(d, rec, kind){
 }
 function v3Do(g, after){
   const rec = getRec(g.id), a = g.act;
+  if(g.avis){ const t = mtList().find(z=>isAvisTpl(z)); if(!t || !getEffectiveContact(g.d).tel){ openModal(g.id); return; }
+    smsOpen(g.d, t, (t2, txt)=>{ addNote(g.id, 'SMS envoyé — '+t2.nom); { const r1 = getRec(g.id), nn = r1.notes[r1.notes.length-1]; if(nn && txt) nn.sms = txt; r1.moyen.sms = true; } scheduleSave(); after(); }); return; }
+  if(g.viaNote!=null){ openModal(g.id); return; }
   if(g.cad){ const lab = (g.cad.kind==='P'?'Relance proposition':'Relance documents')+' : '+a.lab;
     if(a.t==='mail' && v3Mail(g.d, rec, g.cad.kind)){ v3StepDone(g.id, g.cad, 'Mail envoyé — '+lab); showToast('Mail prêt dans Outlook'); }
     else if(a.t==='clore'){ openModal(g.id); return; }
@@ -6067,6 +6131,8 @@ function v3Do(g, after){
   openModal(g.id);
 }
 function v3Done(g){ const rec = getRec(g.id);
+  if(g.viaNote!=null){ const n = rec.notes[g.viaNote]; if(n) n.rappelDone = new Date().toISOString(); const c = Object.assign({}, g.cad.c); c.n++; c.last = dayKey(new Date()); c.until = ''; rec[g.cad.key] = c; rec.notes.push({d:new Date().toISOString(), t:'Rappel fait : '+((n&&n.t)||'')}); rec.date = new Date().toISOString(); scheduleSave(); return; }
+  if(g.avis){ rec.avis = Object.assign({}, rec.avis, {dem:new Date().toISOString()}); scheduleSave(); return; }
   if(g.cad) v3StepDone(g.id, g.cad, (g.cad.kind==='P'?'Relance proposition':'Relance documents')+' faite : '+g.act.lab);
   else if(g.note!=null){ const n = rec.notes[g.note]; if(n){ n.rappelDone = new Date().toISOString(); scheduleSave(); } }
   else if(g.kid){ try{ markRappelDone(g.id, g.kid); }catch(e){} }
@@ -6074,7 +6140,9 @@ function v3Done(g){ const rec = getRec(g.id);
   else { rec.notes.push({d:new Date().toISOString(), t:'Fait : '+g.act.lab}); scheduleSave(); }
 }
 function v3Later2(g, j){ const rec = getRec(g.id);
-  if(g.cad) v3Later(g.id, g.cad, j);
+  if(g.viaNote!=null){ const n = rec.notes[g.viaNote]; if(n){ n.rappel = isoDayPlus(j); scheduleSave(); } }
+  else if(g.avis){ rec.avisPlusTard = isoDayPlus(j); scheduleSave(); }
+  else if(g.cad) v3Later(g.id, g.cad, j);
   else if(g.note!=null){ const n = rec.notes[g.note]; if(n){ n.rappel = isoDayPlus(j); scheduleSave(); } }
   else { rec.notes.push({d:new Date().toISOString(), t:g.act.lab, rappel:isoDayPlus(j)}); scheduleSave(); }
   showToast('Reporté au '+isoDayPlus(j).split('-').reverse().join('/'));
@@ -6156,7 +6224,7 @@ function v3Pipeline(){
   const G = {}; v3Gestes().forEach(g=>G[g.id]=g);
   DATA.forEach(d=>{ const r = STATE[d.id]; if(!r) return; const rec = getRec(d.id); if(!enCours(rec)) return; const s = v3Stage(rec); if(s<0) return;
     const P = v3Cad(rec,'P'), D = v3Cad(rec,'D'), c = P&&P.step?P:(D&&D.step?D:null), fut = (rec.rdvs||[]).find(x=>x&&!x.done&&!x.canceled&&String(x.date).slice(0,10)>=dayKey(new Date()));
-    C[s].push({d, val:s===4?f22Annuel(rec):0, nxt: G[d.id] ? '⚡ '+G[d.id].act.lab+' (aujourd\'hui)' : fut ? '📅 RDV '+fmtRdv(fut.date) : c ? '⏳ '+c.step.lab+' le '+c.dueDate.split('-').reverse().slice(0,2).join('/') : (aUneSuite(rec)?'🔔 rappel prévu':'⚠️ aucune suite'), late:!!G[d.id] || !aUneSuite(rec)}); });
+    C[s].push({d, val:s===4?f22Annuel(rec):0, nxt: G[d.id] ? '⚡ '+G[d.id].act.lab+' (aujourd\'hui)' : fut ? '📅 RDV '+fmtRdv(fut.date) : (c && c.paused) ? '⏸ '+(c.paused.rdv?'':'rappel ')+'le '+c.paused.date.split('-').reverse().slice(0,2).join('/') : c ? '⏳ '+c.step.lab+' le '+c.dueDate.split('-').reverse().slice(0,2).join('/') : (aUneSuite(rec)?'🔔 rappel prévu':'⚠️ aucune suite'), late:!!G[d.id] || !aUneSuite(rec)}); });
   C[4].sort((a,b)=>b.val-a.val);
   ov.innerHTML = `<div class="ph-top"><h2>🗂 Pipeline</h2><div class="ph-stats">${C.reduce((a,c)=>a+c.length,0)} dossiers en cours · ${fmtEuro(C[4].reduce((a,x)=>a+x.val,0))}/an en propositions</div><button id="v3pX">✕ Fermer</button></div>
     <div class="v3p">${COL.map((t,i)=>`<div class="v3p-col"><h4>${t} <b>${C[i].length}</b></h4>${C[i].map(x=>`<div class="v3p-c ${x.late?'late':''}" data-id="${x.d.id}"><b>${escapeHtml(x.d.nom)}</b>${x.val?`<span class="v3p-e">${fmtEuro(x.val)}/an</span>`:''}<div>${escapeHtml(x.nxt)}</div></div>`).join('')}</div>`).join('')}</div>`;
@@ -8527,7 +8595,7 @@ var qrcode = function() {
 </div>
 <script>
 (function(){
-  var CRM_VERSION = '3.0.0 (21/12/2026)';
+  var CRM_VERSION = '3.1.0 (21/12/2026)';
   var BASE_FILE = 'crm_base.json', NAV_FILE = 'crm_navigateur.json', SUIVI_FILE = 'mon_suivi_prospection.json';
   var SKIP = ['prospection_finistere_suivi_v1'];
   var $ = function(id){ return document.getElementById(id); };
