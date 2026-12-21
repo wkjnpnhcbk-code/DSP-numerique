@@ -5599,6 +5599,108 @@ if(Object.keys(STATE).length>0){
 if(navigator.storage && navigator.storage.persist){ navigator.storage.persist().catch(()=>{}); }
 updateSafetyBanner();
 tryReconnectSuivi();
+
+// ===== Prototype « À faire aujourd'hui » compact (v2.1, proposé) =====
+const PH_QUOTA_JOUR = 10;
+function phPrioritaires(){
+  const q = phQueue();
+  const score = d=>{ const r = STATE[d.id] ? getRec(d.id) : null; if(!r) return 9; if(r.statut==='relancer') return 0; return 1 + ((r.messages||[]).length); };
+  const tri = q.due.slice().sort((a,b)=>score(a)-score(b) || relanceTime(getRec(a.id))-relanceTime(getRec(b.id)));
+  return {top: tri.slice(0, PH_QUOTA_JOUR), total: q.due.length};
+}
+function dossiersEnCours(){
+  const tk = dayKey(new Date()), todo = dossiersData(), ids = new Set(todo.map(x=>x.d.id)), out = todo.map(x=>({d:x.d, etape:x.kind, act:x.act, sub:x.sub, late:x.urg>=3, age:x.age, prevu:false}));
+  DATA.forEach(d=>{
+    const r = STATE[d.id]; if(!r || r.client || r.statut==='perdu' || r.statut==='pas' || ids.has(d.id)) return;
+    const fut = (r.rdvs||[]).filter(x=>x && x.date && !x.canceled && !x.done && String(x.date).slice(0,10)>=tk).sort((a,b)=>a.date.localeCompare(b.date))[0];
+    if(fut) out.push({d, etape:fut.objet||'RDV', act:'RDV prévu '+fmtRdv(fut.date), prevu:true});
+  });
+  return out.sort((a,b)=>(a.prevu-b.prevu) || (b.late-a.late) || ((b.age||0)-(a.age||0)));
+}
+function renderToday(){
+  const el = document.getElementById('todayPanel'); if(!el) return;
+  const items = todayItems(false).filter(x=>x.kind!=='relance'), today = dayKey(new Date());
+  const dos = dossiersEnCours(), dosTodo = dos.filter(x=>!x.prevu), ph = phPrioritaires();
+  const late = items.filter(x=>x.date<today).length + dosTodo.filter(x=>x.late).length;
+  const chip = (ico, lab, n, cls, id)=>`<button class="t2-chip ${cls||''}" data-t2="${id}">${ico} ${lab} <b>${n}</b></button>`;
+  el.innerHTML = `<div class="td-card t2">
+    <div class="t2-head"><b>📌 Aujourd'hui</b>
+      ${chip('📁','Dossiers', dosTodo.length+' à faire'+(dos.length-dosTodo.length?' · '+(dos.length-dosTodo.length)+' RDV prévus':''), dosTodo.some(x=>x.late)?'late':'', 'dos')}
+      ${chip('🔔','Rappels', items.length, items.some(x=>x.date<today)?'late':'', 'rap')}
+      ${chip('📞','Phoning', ph.top.length+' prioritaires <span class=t2-s>sur '+ph.total+'</span>', '', 'ph')}
+      <span style="flex:1"></span>${late?`<span class="td-badge late">${late} en retard</span>`:''}<button class="m2-lnk" id="tdAll">Tout voir</button></div>
+    <div class="t2-list">
+      ${dosTodo.map(x=>`<div class="t2-row ${x.late?'late':''}" data-td="${x.d.id}"><span class="t2-et">${escapeHtml(x.etape)}</span><b>${escapeHtml(x.d.nom)}</b><span class="t2-act">${escapeHtml(x.act)}${x.sub?' · '+escapeHtml(x.sub):''}</span><span class="t2-when">${x.late?'en retard · ':''}il y a ${x.age} j</span><span class="t2-btns"><button class="t2-b" data-rep="${x.d.id}|3|${escapeAttr(x.act)}" title="Me le rappeler dans 3 jours">+3 j</button><button class="t2-b" data-rep="${x.d.id}|7|${escapeAttr(x.act)}" title="Me le rappeler dans 1 semaine">+1 sem</button><button class="t2-b red" data-perdu="${x.d.id}" title="Classer ce dossier perdu">Perdu</button></span></div>`).join('')}
+      ${items.map(x=>{ const w = tdWhen(x.date); return `<div class="t2-row ${w.cls==='late'?'late':''}" data-td="${x.id}"><span class="t2-et">${TD_ICO[x.kind]}</span><b>${escapeHtml(x.d.nom)}</b><span class="t2-act">${escapeHtml(x.label)}${x.text?' — '+escapeHtml(x.text.length>70?x.text.slice(0,68)+'…':x.text):''}</span><span class="t2-when">${w.t}</span><span class="t2-btns">${x.kind==='note'?`<button class="t2-b" data-nrep="${x.id}|${x.i}|3" title="Reporter de 3 jours">+3 j</button>`:''}${(x.kind==='note'||x.kind==='contrat'||x.kind==='rdv')?`<button class="t2-b ok" data-done="${x.kind}|${x.id}|${x.kind==='note'?x.i:(x.kind==='rdv'?x.rid:x.kid)}">✔ Fait</button>`:''}</span></div>`; }).join('')}
+    </div></div>`;
+  el.querySelectorAll('[data-td]').forEach(r=>r.addEventListener('click',()=>openModal(r.getAttribute('data-td'))));
+  el.querySelectorAll('[data-rep]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); const [id,j,act] = b.getAttribute('data-rep').split('|'); const rec = getRec(id); rec.notes.push({d:new Date().toISOString(), t:act, rappel:isoDayPlus(+j)}); rec.date = new Date().toISOString(); scheduleSave(); showToast('Reporté au '+isoDayPlus(+j).split('-').reverse().join('/')); renderToday(); }));
+  el.querySelectorAll('[data-nrep]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); const [id,i,j] = b.getAttribute('data-nrep').split('|'); const n = getRec(id).notes[+i]; if(n){ n.rappel = isoDayPlus(+j); scheduleSave(); showToast('Rappel reporté'); } renderToday(); }));
+  el.querySelectorAll('[data-perdu]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); const id = b.getAttribute('data-perdu'); openModal(id); openPerduForm(id); }));
+  el.querySelectorAll('[data-done]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); const [kind,id,ref] = b.getAttribute('data-done').split('|'); const x = items.find(y=>y.kind===kind && y.id===id && String(kind==='note'?y.i:(kind==='rdv'?y.rid:y.kid))===ref); if(x){ tdMarkDone(x); showToast('Noté comme fait'); } renderStats(); renderToday(); }));
+  const ph1 = el.querySelector('[data-t2="ph"]'); if(ph1) ph1.addEventListener('click', openPhoning);
+  const rp = el.querySelector('[data-t2="rap"]'); if(rp) rp.addEventListener('click', openRappels);
+  const ds = el.querySelector('[data-t2="dos"]'); if(ds) ds.addEventListener('click', openDossiers);
+  const ta = el.querySelector('#tdAll'); if(ta) ta.addEventListener('click', openRappels);
+  renderAnniv(el);
+}
+(function(){ const st = document.createElement('style'); st.textContent = `
+.t2 .t2-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px}
+.t2-chip{font:inherit;font-size:13px;border:1px solid var(--line);background:#f7f9fc;border-radius:999px;padding:3px 11px;cursor:pointer;color:var(--ink)}
+.t2-chip.late{border-color:#e7b4b4;background:#fdf0f0;color:#a12a2a}.t2-s{font-weight:400;opacity:.7}
+.t2-list{margin-top:6px;max-height:8.6em;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.t2-row{display:grid;grid-template-columns:7.5em minmax(9em,1fr) minmax(12em,2.6fr) auto 11.5em;gap:10px;align-items:center;padding:3px 8px;border-radius:6px;font-size:13.5px;cursor:pointer;background:#f7f9fc}
+.t2-row.late{background:#fdf0f0}.t2-row.late .t2-when{color:#a12a2a}
+.t2-et{font-size:11.5px;font-weight:700;color:#555b85;text-transform:uppercase;white-space:nowrap}
+.t2-act{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.t2-when{font-size:12px;font-weight:700;white-space:nowrap;color:#555b85}
+.t2-btns{display:flex;gap:4px;justify-content:flex-end}
+.t2-b{font:inherit;font-size:11.5px;font-weight:700;border:1px solid #c9cce3;background:#fff;color:#00008f;border-radius:6px;padding:1px 7px;cursor:pointer}
+.t2-b.red{color:#a12a2a;border-color:#e7b4b4}.t2-b.ok{color:#1b7a31;border-color:#b9e0c1}
+.ns-box{position:fixed;inset:0;z-index:10000;background:rgba(10,12,60,.35);display:flex;align-items:center;justify-content:center}
+.ns-card{background:#fff;border-radius:14px;padding:20px 22px;width:440px;max-width:94vw;box-shadow:0 10px 40px rgba(0,0,0,.25);font-size:14.5px}
+.ns-card h3{margin:0 0 4px;color:#00008f;font-size:18px}.ns-lab{font-size:12px;font-weight:700;text-transform:uppercase;color:#555b85;margin:12px 0 6px}
+.ns-chips{display:flex;flex-wrap:wrap;gap:6px}.ns-chip{font:inherit;font-size:13.5px;border:1px solid #d4d6e8;background:#fff;border-radius:999px;padding:5px 11px;cursor:pointer;color:#1d1d9b}
+.ns-chip.on{background:#00008f;color:#fff;border-color:#00008f}`; document.head.appendChild(st); })();
+
+// ===== Prochaine étape à la fermeture d'une fiche en cours =====
+function enCours(rec){ return rec && !rec.client && !['perdu','pas','non','messagerie'].includes(rec.statut) && (['oui','relancer','rdv','propo'].includes(rec.statut) || (rec.propos||[]).some(p=>p.etat==='propose')); }
+function aUneSuite(rec){
+  const tk = dayKey(new Date());
+  if((rec.notes||[]).some(n=>n.rappel && !n.rappelDone && n.rappel>=tk)) return true;
+  if((rec.rdvs||[]).some(x=>!x.done && !x.canceled && String(x.date).slice(0,10)>=tk)) return true;
+  if(rec.statut==='relancer' && rec.relanceDate && rec.relanceDate>=tk) return true;
+  return false;
+}
+const NS_QUOI = ['Rappeler','Relancer la proposition','Attendre ses documents','Faire la présentation PP','Appeler pour caler l\'EC','Envoyer un mail'];
+const NS_QUAND = [['Demain',1],['Dans 3 jours',3],['Dans 1 semaine',7],['Dans 2 semaines',14],['Dans 1 mois',30]];
+function askNextStep(id, done){
+  const d = DATA.find(x=>x.id===id), rec = getRec(id); let quoi = '', j = 0;
+  const box = document.createElement('div'); box.className = 'ns-box';
+  box.innerHTML = `<div class="ns-card"><h3>Prochaine étape pour ${escapeHtml(d?d.nom:'')} ?</h3><div class="m2-sub">Ce dossier est en cours et n'a aucune suite prévue.</div>
+    <div class="ns-lab">Quoi</div><div class="ns-chips">${NS_QUOI.map(q=>`<button class="ns-chip" data-q="${escapeAttr(q)}">${escapeHtml(q)}</button>`).join('')}</div>
+    <div class="ns-lab">Quand</div><div class="ns-chips">${NS_QUAND.map(q=>`<button class="ns-chip" data-j="${q[1]}">${q[0]}</button>`).join('')}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;"><button class="ghost" id="nsLater">Plus tard</button><button class="ghost" id="nsPerdu" style="color:#a12a2a">Classer perdu</button><button class="primary" id="nsOk">Valider</button></div></div>`;
+  document.body.appendChild(box);
+  const close = ()=>{ box.remove(); done && done(); };
+  box.querySelectorAll('[data-q]').forEach(c=>c.addEventListener('click',()=>{ quoi = c.getAttribute('data-q'); box.querySelectorAll('[data-q]').forEach(x=>x.classList.toggle('on', x===c)); }));
+  box.querySelectorAll('[data-j]').forEach(c=>c.addEventListener('click',()=>{ j = +c.getAttribute('data-j'); box.querySelectorAll('[data-j]').forEach(x=>x.classList.toggle('on', x===c)); }));
+  box.querySelector('#nsLater').addEventListener('click', close);
+  box.querySelector('#nsPerdu').addEventListener('click', ()=>{ box.remove(); openModal(id); openPerduForm(id); });
+  box.querySelector('#nsOk').addEventListener('click', ()=>{
+    if(!quoi || !j){ showToast('Choisis quoi et quand'); return; }
+    rec.notes.push({d:new Date().toISOString(), t:quoi, rappel:isoDayPlus(j)}); rec.date = new Date().toISOString(); scheduleSave();
+    showToast(quoi+' : le '+isoDayPlus(j).split('-').reverse().join('/')); close();
+  });
+}
+const _closeModalV20 = closeModal;
+closeModal = function(){
+  const id = mst && mst.id, rec = id && STATE[id] ? getRec(id) : null;
+  _closeModalV20();
+  if(rec && enCours(rec) && !aUneSuite(rec)) askNextStep(id, ()=>{ try{ renderToday(); renderStats(); }catch(e){} });
+  else { try{ renderToday(); }catch(e){} }
+};
+renderToday();
+
 </script>
 <script>/* qrcode-generator (MIT, Kazuhiko Arase) */
 //---------------------------------------------------------------------
@@ -7939,7 +8041,7 @@ var qrcode = function() {
 </div>
 <script>
 (function(){
-  var CRM_VERSION = '2.0.2 (21/12/2026)';
+  var CRM_VERSION = '2.1.0 (21/12/2026)';
   var BASE_FILE = 'crm_base.json', NAV_FILE = 'crm_navigateur.json', SUIVI_FILE = 'mon_suivi_prospection.json';
   var SKIP = ['prospection_finistere_suivi_v1'];
   var $ = function(id){ return document.getElementById(id); };
