@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Transfert du CRM vers la version en ligne</title>
+<style>
+body{font:16px/1.5 'Segoe UI',Helvetica,Arial,sans-serif;max-width:680px;margin:36px auto;padding:0 20px;color:#1d1d9b;background:#eef0f5}
+.card{background:#fff;border:1px solid #d4d6e8;border-radius:14px;padding:22px 26px;margin-bottom:16px}
+h1{color:#00008f;font-size:24px;margin:0 0 6px}
+h2{font-size:18px;margin:0 0 8px;color:#00008f}
+button{font:inherit;font-weight:700;padding:11px 20px;border:0;border-radius:10px;background:#00008f;color:#fff;cursor:pointer}
+button:disabled{background:#b9bbd6;cursor:default}
+.res{margin-top:12px;padding:10px 12px;border-radius:8px;background:#f7f7fc;font-size:15px;white-space:pre-line}
+.ok{color:#1d7a4c;font-weight:700}.ko{color:#c8202b;font-weight:700}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Transfert du CRM</h1>
+  <p>À faire <b>une seule fois</b>, dans ton espace AXA, avec <b>Edge</b>. Ce fichier range tes données dans ton dossier AXA pour que la version en ligne du CRM les retrouve. Il ne modifie pas ton CRM actuel et n'envoie rien sur internet.</p>
+</div>
+<div class="card">
+  <h2>Étape 1 : choisir ton CRM actuel</h2>
+  <p>Clique, puis choisis le fichier <b>CRM AXA.html</b> que tu utilises aujourd'hui.</p>
+  <button id="b1" type="button">Choisir mon CRM actuel</button>
+  <div class="res" id="r1" hidden></div>
+</div>
+<div class="card">
+  <h2>Étape 2 : enregistrer dans ton dossier</h2>
+  <p>Clique, puis choisis le dossier où se trouve ton fichier <b>mon_suivi_prospection.json</b>. Si Edge demande l'autorisation de modifier, clique sur <b>Autoriser</b>.</p>
+  <button id="b2" type="button" disabled>Enregistrer dans mon dossier</button>
+  <div class="res" id="r2" hidden></div>
+</div>
+<script>
+(function(){
+  var base = null, nav = null;
+  var $ = function(id){ return document.getElementById(id); };
+  function show(id, html){ var e = $(id); e.hidden = false; e.innerHTML = html; }
+  function extract(src, name){
+    var m = src.indexOf('const ' + name + ' = ');
+    if(m < 0) return null;
+    var i = m + ('const ' + name + ' = ').length, open = src[i], close = open === '[' ? ']' : '}';
+    if(open !== '[' && open !== '{') return null;
+    var d = 0, q = false, j = i;
+    for(; j < src.length; j++){
+      var c = src[j];
+      if(q){ if(c === '\\'){ j++; continue; } if(c === '"') q = false; continue; }
+      if(c === '"') q = true;
+      else if(c === open) d++;
+      else if(c === close){ d--; if(d === 0) break; }
+    }
+    return JSON.parse(src.slice(i, j + 1));
+  }
+  function blobToB64(blob){ return new Promise(function(ok, ko){ var r = new FileReader(); r.onload = function(){ ok(String(r.result).split(',')[1] || ''); }; r.onerror = function(){ ko(r.error); }; r.readAsDataURL(blob); }); }
+  function readPdfs(){
+    return new Promise(function(ok){
+      var r;
+      try{ r = indexedDB.open('crm_dsp_pdf', 1); }catch(e){ ok({}); return; }
+      r.onupgradeneeded = function(){ r.result.createObjectStore('pdf'); };
+      r.onerror = function(){ ok({}); };
+      r.onsuccess = function(){
+        var db = r.result, out = {};
+        if(!db.objectStoreNames.contains('pdf')){ ok({}); return; }
+        var st = db.transaction('pdf').objectStore('pdf'), kq = st.getAllKeys(), vq = st.getAll();
+        vq.onsuccess = async function(){
+          var keys = kq.result || [], vals = vq.result || [];
+          for(var i=0;i<keys.length;i++){ try{ out[keys[i]] = {type: vals[i].type || 'application/pdf', b64: await blobToB64(vals[i])}; }catch(e){} }
+          ok(out);
+        };
+        vq.onerror = function(){ ok({}); };
+      };
+    });
+  }
+  $('b1').addEventListener('click', async function(){
+    try{
+      var hs = await window.showOpenFilePicker({types:[{description:'CRM', accept:{'text/html':['.html','.htm']}}]});
+      var src = await (await hs[0].getFile()).text();
+      base = {version: 1, cree: new Date().toISOString(), source: hs[0].name,
+        data: extract(src, 'DATA') || [], mercedes: extract(src, 'MERCEDES') || [], liberal: extract(src, 'LIBERAL') || [],
+        liberal2: extract(src, 'LIBERAL2') || [], liberal3: extract(src, 'LIBERAL3') || [], seed: extract(src, 'SEED') || {}, reco_seed: extract(src, 'RECO_SEED') || []};
+      var ls = {};
+      for(var i=0;i<localStorage.length;i++){ var k = localStorage.key(i); if(k !== 'prospection_finistere_suivi_v1') ls[k] = localStorage.getItem(k); }
+      var pdfs = await readPdfs();
+      nav = {version: 1, saved: new Date().toISOString(), localStorage: ls, dsp_pdf: pdfs};
+      var nbBase = base.data.length, nbMer = base.mercedes.length, nbLib = base.liberal.length + base.liberal2.length + base.liberal3.length;
+      if(!nbBase){ show('r1', '<span class="ko">Je ne trouve pas la base de prospects dans ce fichier. Vérifie que tu as choisi CRM AXA.html.</span>'); return; }
+      show('r1', '<span class="ok">Trouvé dans « ' + hs[0].name + ' » :</span>\n' + nbBase + ' entreprises, ' + nbMer + ' contacts Mercedes, ' + nbLib + ' professions libérales\n'
+        + Object.keys(ls).length + ' réglages du navigateur (modèles de mails, scripts, corbeille…)\n' + Object.keys(pdfs).length + ' PDF de DSP');
+      $('b2').disabled = false;
+    }catch(e){ if(e.name !== 'AbortError') show('r1', '<span class="ko">Erreur : ' + e.message + '</span>'); }
+  });
+  $('b2').addEventListener('click', async function(){
+    try{
+      var dir = await window.showDirectoryPicker({mode:'readwrite'});
+      if(await dir.requestPermission({mode:'readwrite'}) !== 'granted'){ show('r2', '<span class="ko">Autorisation refusée.</span>'); return; }
+      var hasSuivi = true;
+      try{ await dir.getFileHandle('mon_suivi_prospection.json'); }catch(e){ hasSuivi = false; }
+      for(var f of [['crm_base.json', base], ['crm_navigateur.json', nav]]){
+        var fh = await dir.getFileHandle(f[0], {create:true}), w = await fh.createWritable();
+        await w.write(JSON.stringify(f[1])); await w.close();
+      }
+      show('r2', '<span class="ok">C\'est fait.</span> Deux fichiers ont été ajoutés dans « ' + dir.name + ' » : crm_base.json et crm_navigateur.json.\n'
+        + (hasSuivi ? 'Ton fichier mon_suivi_prospection.json est bien dans ce dossier.' : '<span class="ko">Attention : je ne vois pas mon_suivi_prospection.json dans ce dossier. Choisis plutôt le dossier qui le contient et recommence l\'étape 2.</span>')
+        + '\nTu peux maintenant ouvrir la version en ligne de ton CRM.');
+    }catch(e){ if(e.name !== 'AbortError') show('r2', '<span class="ko">Erreur : ' + e.message + '</span>'); }
+  });
+})();
+</script>
+</body>
+</html>
