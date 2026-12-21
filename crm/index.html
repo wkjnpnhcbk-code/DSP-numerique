@@ -5701,6 +5701,204 @@ closeModal = function(){
 };
 renderToday();
 
+// ================= v2.2 : « Dossiers à suivre » — propositions chiffrées, relance en 1 clic, Signé / Refusé =================
+function f22Open(r){ return (r.propos||[]).filter(p=>p.etat==='propose'); }
+function f22VI(r){ return f22Open(r).reduce((a,p)=>a+(+p.vi||0),0); }
+function f22PtsP(p){ if(p.points!=null && p.points!=='') return +p.points||0; const a = ptsAuto(p); return a.pts==null ? 0 : +a.pts; }
+function f22Pts(r){ return f22Open(r).reduce((a,p)=>a+f22PtsP(p),0); }
+function f22Chips(r){ return f22Open(r).map(p=>{ const pt = f22PtsP(p); return `<span class="f22-pc">${TYPE_ICO[p.type]||'📄'} <b>${escapeHtml(p.type)}</b> ${escapeHtml(p.produit||'')} · ${p.montant?p.montant+' €/'+perLabel(p.per):''}${p.vi?(p.montant?' + ':'')+fmtEuro(+p.vi)+' versés':''}${pt?' · <i>'+ptsFmt(pt)+' pts</i>':''}</span>`; }).join(''); }
+function f22Annuel(r){ return f22Open(r).reduce((a,p)=>a+(+p.montant||0)*(+p.per||12),0); }
+const _dossiersDataV21 = dossiersData;
+dossiersData = function(){
+  const out = _dossiersDataV21(), seen = new Set(out.map(x=>x.d.id)), today = new Date(), tk = dayKey(today);
+  // propositions faites sans rendez-vous enregistré : elles étaient invisibles, on les ajoute
+  DATA.forEach(d=>{
+    if(seen.has(d.id)) return; const r = STATE[d.id]; if(!r || r.client || r.statut==='perdu' || r.statut==='pas') return;
+    if((r.rdvs||[]).some(x=>x && x.date && !x.canceled)) return;
+    const op = f22Open(r); if(!op.length) return;
+    const ld = op.map(p=>String(p.date||'').slice(0,10)).filter(Boolean).sort().pop() || tk;
+    const age = Math.floor((today - new Date(ld+'T12:00:00'))/86400000);
+    const rap = (r.notes||[]).find(n=>n.rappel && !n.rappelDone && n.rappel>=ld);
+    if(rap && rap.rappel>tk) return; if(!rap && age<7) return;
+    const late = rap && rap.rappel<=tk, p = op[0];
+    out.push({d, r, ld, age, act:'Relancer la proposition', kind:'Proposition', sub:p.type+(p.produit?' · '+p.produit:''), urg:(late||age>14)?3:(age>7?2:1)});
+  });
+  return out.sort((a,b)=>a.ld.localeCompare(b.ld));
+};
+function f22MailRelance(d, r){
+  const op = f22Open(r), p0 = op[0]||{}, quoi = op.length>1 ? 'les propositions ('+[...new Set(op.map(p=>p.type))].join(', ')+')' : 'la proposition '+(p0.type||'')+(p0.produit?' '+p0.produit:'');
+  const quand = p0.date ? ' le '+String(p0.date).slice(0,10).split('-').reverse().join('/') : '';
+  return buildEmail(d, {subject:'Suite à notre rendez-vous — votre proposition', body:"{{salutation}}\n\nJe reviens vers vous au sujet de "+quoi+" que je vous ai présentée"+quand+".\n\nAvez-vous pu en prendre connaissance ? Je reste à votre disposition pour répondre à vos questions, par téléphone au {{tel}} ou lors d'un rendez-vous.\n\nBien cordialement,\n{{conseiller}}"});
+}
+openDossiers = function(){
+  document.querySelectorAll('.ds-ov').forEach(x=>x.remove());
+  const ov = document.createElement('div'); ov.className = 'ds-ov'; let flt = 'Tous';
+  const draw = ()=>{
+    const A = dossiersData();
+    let L = A.filter(x=>flt==='Tous' || x.kind===flt);
+    if(flt==='Proposition') L = L.slice().sort((a,b)=>(f22Annuel(b.r)-f22Annuel(a.r)) || (f22VI(b.r)-f22VI(a.r)));
+    const ids = L.map(x=>x.d.id), cnt = k=>A.filter(x=>k==='Tous'||x.kind===k).length;
+    const AP = A.filter(x=>x.kind==='Proposition'), totP = AP.reduce((a,x)=>a+f22Annuel(x.r),0), totPts = AP.reduce((a,x)=>a+f22Pts(x.r),0);
+    const row = x=>{
+      const isP = x.kind==='Proposition', op = isP ? f22Open(x.r) : [], an = isP ? f22Annuel(x.r) : 0, eff = getEffectiveContact(x.d);
+      return `<div class="ds-row u${x.urg}" data-id="${x.d.id}"><span class="ds-age">${x.age} j</span><div class="ds-main"><b>${escapeHtml(x.d.civ?x.d.civ+' ':'')}${escapeHtml(x.d.nom)}</b><span class="ds-k">${x.kind} du ${x.ld.split('-').reverse().slice(0,2).join('/')}</span><div class="ds-act">→ ${escapeHtml(x.act)}${(x.sub&&!isP)?' <span class="ds-sub">· '+escapeHtml(x.sub)+'</span>':''}</div>${isP?'<div class="f22-pl">'+f22Chips(x.r)+'</div>':''}</div>`
+       + (isP ? `<span class="f22-amt" title="Total des propositions en attente pour ce client">${an?fmtEuro(an)+'<small>/an</small>':''}${f22VI(x.r)?'<div class="f22-vi">+ '+fmtEuro(f22VI(x.r))+' versés</div>':''}${f22Pts(x.r)?'<div class="f22-vi"><i>'+ptsFmt(f22Pts(x.r))+' pts</i></div>':''}</span>`
+              + (eff.email ? `<button type="button" class="f22-b" data-f22mail="${x.d.id}" title="Ouvre un mail de relance déjà écrit (tu relis et tu envoies). Rappel automatique dans 7 jours.">✉️ Relancer</button>` : `<span class="f22-b off" title="Pas d'email sur la fiche">✉️ —</span>`)
+              + `<button type="button" class="f22-b ok" data-f22sign="${x.d.id}">✔ Signé</button><button type="button" class="f22-b ko" data-f22ref="${x.d.id}">✖ Refusé</button>` : '')
+       + (x.docs?`<label class="ds-chk" title="Coche quand le client t'a envoyé ses documents"><input type="checkbox" data-doc="${x.d.id}" ${x.r.docsRecus?'checked':''}> Documents reçus</label>`:'')
+       + (x.pres?`<label class="ds-chk" title="Coche quand la présentation PP est faite"><input type="checkbox" data-pres="${x.d.id}" ${x.r.presFaite?'checked':''}> Présentation faite</label>`:'')
+       + `<button type="button" class="ds-nosuite" data-dsperdu="${x.d.id}" title="Le client ne donne pas suite : marquer le dossier perdu">✕ Plus de suite</button><span class="ds-go">›</span></div>`;
+    };
+    ov.innerHTML = `<div class="ph-top"><h2>📋 Dossiers à suivre</h2><div class="ph-stats">${A.length} dossier${A.length>1?'s':''}${totP?' · <b>'+fmtEuro(totP)+' / an</b>'+(totPts?' · <b>'+ptsFmt(totPts)+' pts</b>':'')+' de propositions à relancer':''} · ${flt==='Proposition'?'du plus gros au plus petit':'du plus ancien au plus récent'}</div><button id="dsX">✕ Fermer</button></div>
+      <div class="cl-body"><div class="ds-flt">${['Tous','PE','EC','Proposition'].map(k=>`<button class="m2-chip ${k===flt?'on':''}" data-f="${k}">${k==='Proposition'?'Propositions':k} <b>${cnt(k)}</b></button>`).join('')}</div>
+      ${L.length?L.map(row).join(''):'<p class="m2-sub">✅ Rien à suivre : tous tes dossiers ont une suite prévue.</p>'}</div>`;
+    ov.querySelector('#dsX').addEventListener('click', ()=>ov.remove());
+    ov.querySelectorAll('[data-f]').forEach(b=>b.addEventListener('click', ()=>{ flt = b.getAttribute('data-f'); draw(); }));
+    ov.querySelectorAll('.ds-row').forEach(rw=>rw.addEventListener('click', e=>{ if(e.target.closest('.ds-chk') || e.target.closest('.ds-nosuite') || e.target.closest('.f22-b')) return; openModal(rw.getAttribute('data-id'), ids); }));
+    ov.querySelectorAll('[data-dsperdu]').forEach(b=>b.addEventListener('click', e=>{ e.stopPropagation(); const i = b.getAttribute('data-dsperdu'); openModal(i, ids); openPerduForm(i); }));
+    ov.querySelectorAll('[data-f22mail]').forEach(b=>b.addEventListener('click', e=>{ e.stopPropagation();
+      const i = b.getAttribute('data-f22mail'), d = DATA.find(x=>x.id===i), r = getRec(i), m = f22MailRelance(d, r), eff = getEffectiveContact(d);
+      window.location.href = `mailto:${eff.email}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`;
+      r.notes = r.notes||[]; r.notes.push({d:new Date().toISOString(), t:'Mail envoyé — Relance de la proposition', rappel:isoDayPlus(7)}); r.date = new Date().toISOString(); scheduleSave();
+      showToast('Mail de relance ouvert · rappel le '+isoDayPlus(7).split('-').reverse().join('/')); draw(); try{ renderToday(); }catch(_){}
+    }));
+    const pick = (i, fn)=>{ const op = f22Open(getRec(i)); openModal(i, ids); if(op.length===1) fn(i, op[0].id); else showToast('Plusieurs propositions : clique sur Signé / Refusé sous celle qui convient'); };
+    ov.querySelectorAll('[data-f22sign]').forEach(b=>b.addEventListener('click', e=>{ e.stopPropagation(); pick(b.getAttribute('data-f22sign'), openSignForm); }));
+    ov.querySelectorAll('[data-f22ref]').forEach(b=>b.addEventListener('click', e=>{ e.stopPropagation(); pick(b.getAttribute('data-f22ref'), openRefusForm); }));
+    ov.querySelectorAll('[data-pres]').forEach(c=>c.addEventListener('change', ()=>{ const r = getRec(c.getAttribute('data-pres')); r.presFaite = c.checked; if(c.checked) addNote(c.getAttribute('data-pres'), 'Présentation PP faite'); scheduleSave(); draw(); }));
+    ov.querySelectorAll('[data-doc]').forEach(c=>c.addEventListener('change', ()=>{ const r = getRec(c.getAttribute('data-doc')); r.docsRecus = c.checked; if(c.checked) addNote(c.getAttribute('data-doc'), 'Documents reçus'); scheduleSave(); draw(); }));
+  };
+  window.__dsRedraw = ()=>{ if(document.body.contains(ov)) draw(); };
+  document.body.appendChild(ov); draw();
+};
+(function(){ const st = document.createElement('style'); st.textContent = `
+.f22-amt{font-weight:700;color:#1f5fb8;white-space:nowrap;margin:0 .5em;min-width:6.5em;text-align:right}.f22-amt small{font-weight:400;color:#898781;margin-left:2px}
+.f22-vi{font-weight:400;font-size:.8em;color:#52514e}
+.f22-pl{margin-top:.25em;display:flex;flex-wrap:wrap;gap:.3em}.f22-pc{font-size:.8em;background:#eef3fb;border-radius:6px;padding:.1em .5em;color:#33475f}.f22-pc i,.f22-vi i{color:#7a5a00;font-style:normal;font-weight:600}
+.f22-b{border:1px solid #cdd7e6;background:#fff;border-radius:7px;padding:.3em .6em;margin-left:.3em;cursor:pointer;font-size:.85em;white-space:nowrap}
+.f22-b:hover{background:#eaf2fd}.f22-b.ok{color:#0a7d0a;border-color:#a8dba8}.f22-b.ko{color:#b03030;border-color:#ecb3b3}.f22-b.off{color:#aaa;cursor:default}`; document.head.appendChild(st); })();
+
+// ================= v2.2 : « Documents pour étude » + compte rendu depuis la fiche =================
+const DOCS_KEY = 'crm_docs_catalog_v1', DOCS_MAIL_KEY = 'crm_docs_mail_v1';
+const DOCS_DEFAULT = [
+  ['Retraite',"Relevé de carrière : à télécharger sur votre compte retraite (info-retraite.fr) ou sur l'application « Mon compte retraite »"],
+  ['*',"Dernier avis d'imposition et déclaration 2042"],
+  ['Prévoyance',"Conditions générales et particulières des contrats personnels"],
+  ['Prévoyance',"Contrat de prévoyance de l'entreprise"],
+  ['Prévoyance',"3 derniers bulletins de salaire, ou dernier bilan / déclaration 2035"],
+  ['Emprunteur',"Offre de prêt"],
+  ['Emprunteur',"Tableaux d'amortissement des prêts"],
+  ['Emprunteur',"Contrat d'assurance emprunteur actuel (certificat d'adhésion)"],
+  ['Santé',"Tableau de garanties de la complémentaire santé"],
+  ['Santé',"Dernier échéancier de la complémentaire santé"],
+  ['Épargne',"Derniers relevés des contrats d'épargne / assurance vie / PER"]
+].map(([s,t])=>({s,t}));
+const DOCS_MAIL_DEFAULT = {
+  vous:{subject:'Documents pour votre étude', body:"{{salutation}}\n\nMerci pour notre rendez-vous {{rdv}}. Comme convenu, afin de préparer votre étude personnalisée, pourriez-vous me transmettre les documents suivants :\n\n{{documents}}\n\nVous pouvez me les envoyer en réponse à ce mail, ou en photo par SMS au {{tel}}.\n\nDès réception, je prépare votre étude et je reviens vers vous pour vous la présenter."},
+  tu:{subject:'Les documents pour ton étude', body:"Bonjour {{prenom}},\n\nMerci pour notre rendez-vous {{rdv}}. Comme convenu, pour préparer ton étude, peux-tu m'envoyer :\n\n{{documents}}\n\nTu peux me les envoyer en réponse à ce mail, ou en photo par SMS au {{tel}}.\n\nDès que je les ai, je prépare ton étude et je reviens vers toi pour te la présenter."}
+};
+function docsCatalog(){ try{ const r = JSON.parse(localStorage.getItem(DOCS_KEY)||'null'); if(Array.isArray(r)) return r; }catch(e){} return DOCS_DEFAULT.map(x=>Object.assign({},x)); }
+function docsMailTpl(){ try{ const r = JSON.parse(localStorage.getItem(DOCS_MAIL_KEY)||'null'); if(r && r.vous && r.tu) return r; }catch(e){} return JSON.parse(JSON.stringify(DOCS_MAIL_DEFAULT)); }
+const f22Key = t=>String(t).toLowerCase().replace(/[^a-zà-ÿ ]/g,' ').split(/\s+/).filter(Boolean).slice(0,3).join(' ');
+function f22DocsInit(id){
+  const rec = getRec(id), dsp = rec.dsp && rec.dsp.raw && rec.dsp.raw.data && rec.dsp.raw.data.pieces || {}, suj = rec.sujets||[], cat = docsCatalog(), L = [], seen = new Set();
+  const add = (t, on, src)=>{ const k = f22Key(t); if(seen.has(k)) return; seen.add(k); L.push({t, on, src}); };
+  Object.keys(dsp).forEach(t=>{ const c = cat.find(x=>f22Key(x.t)===f22Key(t)); add(c ? c.t : t, dsp[t]!=='ok', dsp[t]==='ok'?'déjà reçu (DSP)':'DSP'); });
+  cat.forEach(x=>add(x.t, !Object.keys(dsp).length && (x.s==='*' ? suj.length>0 : suj.includes(x.s)), ''));
+  return L;
+}
+function f22DocsMail(d, rec, docs, tu, tplOverride){
+  const rd = (rec.rdvs||[]).filter(x=>x && x.date && !x.canceled && String(x.date).slice(0,10)<=dayKey(new Date())).sort((a,b)=>String(a.date).localeCompare(String(b.date))).pop();
+  const T = (tplOverride || docsMailTpl())[tu?'tu':'vous'];
+  const extra = {rdv: rd ? 'du '+String(rd.date).slice(0,10).split('-').reverse().slice(0,2).join('/') : '', documents: docs.map(x=>'- '+x).join('\n')};
+  const pre = s=>String(s||'').replace(/\{\{(rdv|documents)\}\}/g,(m,k)=>extra[k]).replace(/ +([.,])/g,'$1');
+  return buildEmail(d, {subject:pre(T.subject), body:pre(T.body)});
+}
+function openDocsEtude(id){
+  document.querySelectorAll('.f22d-ov').forEach(x=>x.remove());
+  const d = DATA.find(x=>x.id===id), rec = getRec(id), eff = getEffectiveContact(d), ov = document.createElement('div'); ov.className = 'sms-ov f22d-ov';
+  let open = false, edit = false, docs = f22DocsInit(id), tu = !!rec.tutoie, autre = '';
+  const sel = ()=>docs.filter(x=>x.on).map(x=>x.t).concat(autre.trim()?[autre.trim()]:[]);
+  const MK = [['salutation','[BONJOUR]'],['prenom','[PRÉNOM]'],['rdv','[DATE DU RDV]'],['documents','[LISTE DES DOCUMENTS]'],['tel','[MON TÉL]']];
+  const toUser = s=>MK.reduce((a,[k,v])=>a.split('{{'+k+'}}').join(v), String(s||'')), toTpl = s=>MK.reduce((a,[k,v])=>a.split(v).join('{{'+k+'}}'), String(s||''));
+  const SUJ_OPT = [['*','Toujours'],...SUJETS.map(s=>[s,s]),['','À la demande']];
+  const drawEdit = ()=>{
+    const cat = docsCatalog(), M = docsMailTpl();
+    ov.innerHTML = `<div class="sms-card" style="max-width:980px;width:96vw;max-height:94vh;overflow:auto;"><button class="sms-x" id="feX">✕</button>
+      <h2 style="margin:0 0 4px;font-size:19px;">⚙️ Ma liste de documents et mon texte</h2><div class="m2-sub" style="margin-bottom:10px;">Valable pour tous les clients.</div>
+      <div class="f22d-g"><div><div class="m2-lab">Documents</div><div id="feList">${cat.map((x,i)=>`<div class="fe-row"><input type="text" data-et="${i}" value="${escapeAttr(x.t)}"><input type="hidden" data-es="${i}" value="${escapeAttr(x.s||'')}"><button data-ed="${i}" title="Supprimer">🗑</button></div>`).join('')}</div>
+        <button class="m2-lnk" id="feAdd">＋ Ajouter un document</button></div>
+      <div><div class="m2-lab">Texte du mail <span class="f22d-sw"><button data-et2="vous" class="${tu?'':'on'}">VOUS</button><button data-et2="tu" class="${tu?'on':''}">TU</button></span></div>
+        <input type="text" id="feSub" value="${escapeAttr(toUser(M[tu?'tu':'vous'].subject))}" style="width:100%;margin-bottom:6px;">
+        <textarea id="feBody" rows="14" style="width:100%;">${escapeHtml(toUser(M[tu?'tu':'vous'].body))}</textarea>
+        <div class="m2-sub">Les mots entre crochets se remplissent tout seuls.</div></div></div>
+      <div style="display:flex;justify-content:space-between;margin-top:12px;"><button class="m2-lnk" id="feReset">↺ Revenir au texte d'origine</button><span><button class="m2-lnk" id="feCancel">Annuler</button> <button class="primary" id="feSave">✔ Enregistrer</button></span></div></div>`;
+    const q = s=>ov.querySelector(s);
+    const read = ()=>{ const c = [...ov.querySelectorAll('[data-et]')].map((e,i)=>({t:e.value.trim(), s:ov.querySelector('[data-es="'+i+'"]').value})).filter(x=>x.t); const m = docsMailTpl(); m[tu?'tu':'vous'] = {subject:toTpl(q('#feSub').value), body:toTpl(q('#feBody').value)}; return {c, m}; };
+    const save = ()=>{ const {c, m} = read(); localStorage.setItem(DOCS_KEY, JSON.stringify(c)); localStorage.setItem(DOCS_MAIL_KEY, JSON.stringify(m)); };
+    q('#feX').addEventListener('click', ()=>ov.remove());
+    q('#feCancel').addEventListener('click', ()=>{ edit = false; draw(); });
+    q('#feAdd').addEventListener('click', ()=>{ save(); const c = docsCatalog(); c.push({t:'Nouveau document', s:''}); localStorage.setItem(DOCS_KEY, JSON.stringify(c)); drawEdit(); const l = [...ov.querySelectorAll('[data-et]')].pop(); l.select(); });
+    ov.querySelectorAll('[data-ed]').forEach(b=>b.addEventListener('click', ()=>{ save(); const c = docsCatalog(); c.splice(+b.getAttribute('data-ed'),1); localStorage.setItem(DOCS_KEY, JSON.stringify(c)); drawEdit(); }));
+    ov.querySelectorAll('[data-et2]').forEach(b=>b.addEventListener('click', ()=>{ save(); tu = b.getAttribute('data-et2')==='tu'; drawEdit(); }));
+    q('#feReset').addEventListener('click', ()=>{ if(!confirm('Remettre la liste et les textes d\'origine ?')) return; localStorage.removeItem(DOCS_KEY); localStorage.removeItem(DOCS_MAIL_KEY); drawEdit(); });
+    q('#feSave').addEventListener('click', ()=>{ save(); showToast('Liste et texte enregistrés'); edit = false; docs = f22DocsInit(id); draw(); });
+  };
+  const draw = ()=>{
+    if(edit) return drawEdit();
+    const m = f22DocsMail(d, rec, sel(), tu);
+    ov.innerHTML = `<div class="sms-card" style="max-width:900px;width:94vw;max-height:94vh;overflow:auto;"><button class="sms-x" id="fdX">✕</button>
+      <h2 style="margin:0 0 8px;font-size:19px;">📎 Documents pour l'étude — ${escapeHtml(d.nom)} <button class="m2-lnk" id="fdEdit" style="font-size:13px;margin-left:12px;">⚙️ Modifier ma liste et mon texte</button></h2>
+      <div class="f22d-g"><div>
+        <div class="m2-lab">Documents à demander ${rec.dsp?'<span class="m2-sub">(cochés d\'après la DSP)</span>':'<span class="m2-sub">(cochés d\'après les sujets de la fiche)</span>'}</div>
+        ${docs.map((x,i)=>[x,i]).filter(([x])=>x.on||x.src).map(([x,i])=>`<label class="f22d-it ${x.on?'on':''}"><input type="checkbox" data-di="${i}" ${x.on?'checked':''}> ${escapeHtml(x.t)}${x.src?' <span class="f22d-src">'+x.src+'</span>':''}</label>`).join('')}
+        <details class="f22d-more" ${open?'open':''}><summary>＋ Ajouter un document (${docs.filter(x=>!x.on&&!x.src).length})</summary>${docs.map((x,i)=>[x,i]).filter(([x])=>!x.on&&!x.src).map(([x,i])=>`<label class="f22d-it"><input type="checkbox" data-di="${i}"> ${escapeHtml(x.t)}</label>`).join('')}</details>
+        <input type="text" id="fdAutre" placeholder="＋ Autre document…" value="${escapeAttr(autre)}" style="width:100%;margin-top:6px;">
+        <div class="m2-lab" style="margin-top:12px;">Compte rendu du RDV <span class="m2-sub">(facultatif, enregistré sur la fiche)</span></div>
+        <textarea id="fdCr" rows="3" style="width:100%;" placeholder="Ce qu'on s'est dit, ses besoins, la suite…">${escapeHtml(rec._crDraft||'')}</textarea>
+      </div><div>
+        <div class="m2-lab">Le mail <span class="f22d-sw"><button data-tu="0" class="${tu?'':'on'}">VOUS</button><button data-tu="1" class="${tu?'on':''}">TU</button></span></div>
+        <div class="f22d-mail"><b>À :</b> ${escapeHtml(eff.email||'⚠ pas d\'email sur la fiche')}<br><b>Objet :</b> ${escapeHtml(m.subject)}<hr>${escapeHtml(m.body).replace(/\n/g,'<br>')}</div>
+      </div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:10px;flex-wrap:wrap;"><span class="m2-sub">Outlook s'ouvre avec le mail prêt : tu relis et tu envoies. Rappel « relancer les documents » dans 3 jours.</span>
+      <span><button class="m2-lnk" id="fdCrOnly">Enregistrer le compte rendu seul</button> <button class="primary" id="fdGo" ${eff.email&&sel().length?'':'disabled'}>✉️ Ouvrir le mail dans Outlook</button></span></div></div>`;
+    const q = s=>ov.querySelector(s);
+    q('#fdX').addEventListener('click', ()=>ov.remove());
+    q('#fdEdit').addEventListener('click', ()=>{ keep(); edit = true; draw(); });
+    ov.querySelectorAll('[data-di]').forEach(c=>c.addEventListener('change', ()=>{ const x = docs[+c.getAttribute('data-di')]; x.on = c.checked; if(c.checked && !x.src) x.src = 'ajouté'; open = !!c.closest('.f22d-more'); keep(); draw(); }));
+    ov.querySelectorAll('[data-tu]').forEach(b=>b.addEventListener('click', ()=>{ tu = b.getAttribute('data-tu')==='1'; rec.tutoie = tu; keep(); draw(); }));
+    q('#fdAutre').addEventListener('change', e=>{ autre = e.target.value; keep(); draw(); });
+    const keep = ()=>{ const t = q('#fdCr'); if(t) rec._crDraft = t.value; };
+    const saveCr = ()=>{ keep(); const t = (rec._crDraft||'').trim(); if(t) addNote(id, 'Compte rendu RDV : '+t); delete rec._crDraft; return !!t; };
+    q('#fdCrOnly').addEventListener('click', ()=>{ if(saveCr()){ scheduleSave(); showToast('Compte rendu enregistré sur la fiche'); ov.remove(); if(mst.id===id) renderModal(); } else showToast('Écris d\'abord le compte rendu'); });
+    q('#fdGo').addEventListener('click', ()=>{
+      const L = sel(), mm = f22DocsMail(d, rec, L, tu);
+      window.location.href = `mailto:${eff.email}?subject=${encodeURIComponent(mm.subject)}&body=${encodeURIComponent(mm.body)}`;
+      saveCr();
+      rec.notes = rec.notes||[];
+      rec.notes.push({d:new Date().toISOString(), t:'Mail envoyé — Documents pour étude ('+(tu?'TU':'VOUS')+') : '+L.join(' ; ')});
+      rec.notes.push({d:new Date().toISOString(), t:'Relancer pour les documents', rappel:isoDayPlus(3)});
+      rec.docsDemandes = L; rec.moyen = rec.moyen||{}; rec.moyen.email = true; rec.date = new Date().toISOString(); scheduleSave();
+      showToast('Mail prêt dans Outlook · relance le '+isoDayPlus(3).split('-').reverse().join('/')); ov.remove();
+      try{ renderToday(); }catch(_){} if(mst.id===id) setTimeout(()=>renderModal(), 300);
+    });
+  };
+  ov.addEventListener('click', e=>{ if(e.target===ov) ov.remove(); });
+  document.body.appendChild(ov); draw();
+}
+const _renderModalV21 = renderModal;
+renderModal = function(){
+  _renderModalV21.apply(this, arguments);
+  try{ const mh = document.querySelector('#modal #mMailH'); if(mh && !document.querySelector('#modal #f22Docs')){ const b = document.createElement('button'); b.type = 'button'; b.id = 'f22Docs'; b.className = 'm2-mailbtn'; b.style.marginLeft = '.4em'; b.textContent = '📎 Documents pour étude'; b.title = 'Mail des documents à fournir (d\'après la DSP) + compte rendu du RDV'; b.addEventListener('click', ()=>openDocsEtude(mst.id)); mh.after(b); } }catch(e){}
+};
+(function(){ const st = document.createElement('style'); st.textContent = `
+.f22d-g{display:grid;grid-template-columns:1fr 1fr;gap:18px}.f22d-it{display:block;padding:4px 6px;border-radius:6px;font-size:.92em;cursor:pointer}.f22d-it.on{background:#eaf2fd}
+.f22d-more summary{cursor:pointer;color:#1f5fb8;font-size:.9em;margin:6px 0}
+.fe-row{display:flex;gap:4px;margin:3px 0}.fe-row input{flex:1;font-size:.88em}.fe-row select{font-size:.82em;max-width:8.5em}.fe-row button{border:0;background:none;cursor:pointer}
+.f22d-src{font-size:.78em;color:#7a5a00;background:#fff3d9;border-radius:5px;padding:0 5px;margin-left:4px}
+.f22d-mail{border:1px solid #e2e8f2;border-radius:8px;padding:10px 12px;font-size:.88em;background:#fbfcfe;max-height:52vh;overflow:auto;line-height:1.45}.f22d-mail hr{border:0;border-top:1px solid #e2e8f2}
+.f22d-sw{margin-left:8px}.f22d-sw button{border:1px solid #cdd7e6;background:#fff;padding:2px 10px;cursor:pointer;font-size:.85em}.f22d-sw button:first-child{border-radius:6px 0 0 6px}.f22d-sw button:last-child{border-radius:0 6px 6px 0}.f22d-sw button.on{background:#1f5fb8;color:#fff;border-color:#1f5fb8}`; document.head.appendChild(st); })();
+
 </script>
 <script>/* qrcode-generator (MIT, Kazuhiko Arase) */
 //---------------------------------------------------------------------
@@ -8041,7 +8239,7 @@ var qrcode = function() {
 </div>
 <script>
 (function(){
-  var CRM_VERSION = '2.1.1 (21/12/2026)';
+  var CRM_VERSION = '2.2.0 (21/12/2026)';
   var BASE_FILE = 'crm_base.json', NAV_FILE = 'crm_navigateur.json', SUIVI_FILE = 'mon_suivi_prospection.json';
   var SKIP = ['prospection_finistere_suivi_v1'];
   var $ = function(id){ return document.getElementById(id); };
