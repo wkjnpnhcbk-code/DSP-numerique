@@ -7933,12 +7933,13 @@ var qrcode = function() {
     <div id="crmBootVer" style="font-size:13px;color:#555b85;margin-bottom:16px;"></div>
     <p id="crmBootMsg" style="margin:0 0 18px;">Chargement…</p>
     <button id="crmBootGo" type="button" style="font:inherit;font-weight:700;font-size:18px;padding:12px 26px;border:0;border-radius:10px;background:#00008f;color:#fff;cursor:pointer;">Ouvrir mon CRM</button>
+    <div id="crmBootImpBox" style="display:none;margin-top:14px;"><button id="crmBootImp" type="button" style="font:inherit;font-weight:700;font-size:16px;padding:10px 20px;border:2px solid #00008f;border-radius:10px;background:#fff;color:#00008f;cursor:pointer;">Importer mon ancien CRM</button></div>
     <div style="margin-top:14px;"><button id="crmBootChange" type="button" style="font:inherit;font-size:13px;border:0;background:none;color:#555b85;text-decoration:underline;cursor:pointer;">Choisir un autre dossier</button></div>
   </div>
 </div>
 <script>
 (function(){
-  var CRM_VERSION = '2.0.0 (21/12/2026)';
+  var CRM_VERSION = '2.0.1 (21/12/2026)';
   var BASE_FILE = 'crm_base.json', NAV_FILE = 'crm_navigateur.json', SUIVI_FILE = 'mon_suivi_prospection.json';
   var SKIP = ['prospection_finistere_suivi_v1'];
   var $ = function(id){ return document.getElementById(id); };
@@ -7977,7 +7978,7 @@ var qrcode = function() {
     if(started) return; started = true;
     msg('Ouverture de tes données…');
     var base = await readJSON(BASE_FILE);
-    if(!base){ started = false; msg('Je ne trouve pas le fichier crm_base.json dans le dossier « ' + dir.name + ' ». Lance d\'abord l\'outil de transfert, ou choisis le bon dossier.'); return; }
+    if(!base){ started = false; msg('Première ouverture dans le dossier « ' + dir.name + ' » : clique sur « Importer mon ancien CRM », puis choisis ton fichier CRM AXA.html (celui que tu utilisais jusqu\'ici).'); $('crmBootGo').style.display = 'none'; $('crmBootImpBox').style.display = ''; return; }
     window.CRM_BASE = base;
     var n = await readJSON(NAV_FILE);
     if(n){ nav = n; nav.localStorage = nav.localStorage || {}; nav.dsp_pdf = nav.dsp_pdf || {}; }
@@ -7995,6 +7996,35 @@ var qrcode = function() {
     }catch(e){ console.warn('DSP_DB', e); }
     $('crmBoot').remove();
   }
+  function extract(src, name){
+    var m = src.indexOf('const ' + name + ' = ');
+    if(m < 0) return null;
+    var i = m + ('const ' + name + ' = ').length, open = src[i], close = open === '[' ? ']' : '}';
+    if(open !== '[' && open !== '{') return null;
+    var d = 0, q = false, j = i;
+    for(; j < src.length; j++){
+      var c = src[j];
+      if(q){ if(c === '\\'){ j++; continue; } if(c === '"') q = false; continue; }
+      if(c === '"') q = true;
+      else if(c === open) d++;
+      else if(c === close){ d--; if(d === 0) break; }
+    }
+    return JSON.parse(src.slice(i, j + 1));
+  }
+  $('crmBootImp').addEventListener('click', async function(){
+    try{
+      var hs = await window.showOpenFilePicker({types:[{description:'Ancien CRM', accept:{'text/html':['.html','.htm']}}]});
+      msg('Lecture de « ' + hs[0].name + ' »…');
+      var src = await (await hs[0].getFile()).text();
+      var base = {version:1, cree:new Date().toISOString(), source:hs[0].name,
+        data:extract(src,'DATA')||[], mercedes:extract(src,'MERCEDES')||[], liberal:extract(src,'LIBERAL')||[],
+        liberal2:extract(src,'LIBERAL2')||[], liberal3:extract(src,'LIBERAL3')||[], seed:extract(src,'SEED')||{}, reco_seed:extract(src,'RECO_SEED')||[]};
+      if(!base.data.length){ msg('Ce fichier ne contient pas ta base de prospects. Choisis ton fichier CRM AXA.html.'); return; }
+      await writeJSON(BASE_FILE, base);
+      $('crmBootImpBox').style.display = 'none'; $('crmBootGo').style.display = '';
+      await start();
+    }catch(e){ if(e.name !== 'AbortError') msg('Erreur : ' + e.message); }
+  });
   async function choose(){
     dir = await window.showDirectoryPicker({mode:'readwrite'});
     await idbPut('crm_boot', 'h', 'dir', dir);
